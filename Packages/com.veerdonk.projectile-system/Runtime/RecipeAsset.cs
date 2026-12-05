@@ -11,20 +11,35 @@ namespace Veerdonk.ProjectileSystem
     [CreateAssetMenu(fileName = "Recipe", menuName = "Projectile/Recipe")]
     public sealed class RecipeAsset : ScriptableObject
     {
+        [Tooltip("Store key. Spawning another Recipe with the same id replaces this one in the world, so every Recipe needs its own.")]
         [SerializeField] string id;
+        [Tooltip("How the shot is delivered. Straight flies in a line and ignores Gravity. Arc applies Gravity and lofts to the aim point when one is set. Hitscan resolves its whole path inside Spawn. Beam stays at the muzzle and pulses that path.")]
         [SerializeField] Delivery delivery;
+        [Tooltip("Launch speed in meters per second. The Speed modifier scales the shot's copy.")]
         [SerializeField] float speed;
+        [Tooltip("Radius in meters of the shot's body, used for its Direct hits. The Size modifier scales the shot's copy. Not the Effect Radius.")]
         [SerializeField] float radius = 0.25f;
+        [Tooltip("Seconds until the shot expires if it is still live.")]
         [SerializeField] float lifetimeSeconds;
+        [Tooltip("Seconds between Beam pulses. 0 or less pulses on every Tick. Only Beam reads it.")]
         [SerializeField] float beamPulseSeconds = 0.1f;
+        [Tooltip("Longest path in meters of a Hitscan query or a Beam pulse, shared by its Pierce, Bounce, and homing segments. 0 or less keeps the 10 km default. Straight and Arc ignore it.")]
         [SerializeField] float maxRange;
+        [Tooltip("Downward acceleration in m/s², applied only when Delivery is Arc. 0 or less flies straight. The Gravity modifier scales the shot's copy.")]
         [SerializeField] float gravity;
+        [Tooltip("Hit amount reported on every Direct hit; area and ground field hits report their own damage. The package never applies HP. The Damage modifier scales the shot's copy.")]
         [SerializeField] float damage = 1f;
+        [Tooltip("Critical chance reported on Direct and AreaEffect hits, 0 or more (1 is 100 %); ground field hits report 0. The package never rolls a crit; above 1 is allowed and the game decides what it means. The Critical modifier scales the shot's copy.")]
         [SerializeField] float criticalChance;
+        [Tooltip("Fire-time cost for the game to read. The package never spends mana. The Mana modifier scales the shot's copy.")]
         [SerializeField] float manaCost;
+        [Tooltip("Radius in meters of this recipe's area effects (AreaEffect bursts, occupancy). A game may also read it as the size of effects it adds to the shot. An AreaEffect with its own Radius uses that instead. 0 means no radius.")]
         [SerializeField] float effectRadius;
+        [Tooltip("Picks the shot's view through the game's view factory. Empty or unknown uses the factory's fallback (the primitive sphere without a factory).")]
         [SerializeField] string presentationId;
+        [Tooltip("How many further generations of Multicast the extras of this Recipe may run. 0 means extras do not multicast again.")]
         [SerializeField] int multicastGenerations;
+        [Tooltip("How many further generations of Multiply the children of this Recipe may run. 0 means children do not multiply.")]
         [SerializeField] int multiplyGenerations;
 
         [SerializeReference] IModifier[] onSpawn = Array.Empty<IModifier>();

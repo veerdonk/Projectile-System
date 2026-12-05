@@ -2,6 +2,13 @@
 
 Short ADRs. Newest first. Do not relitigate a decision in code; add a new ADR if it should change.
 
+## ADR-065 — A layer mask for what colliders shots can hit
+
+- **Date:** 2026-12-04
+- **Decision:** `IProjectileWorld.HitLayers` (`UnityEngine.LayerMask`, get and set, default every layer). `ProjectileWorld` hands it to the internal `PhysicsHitQuery`, which passes it as the layer mask of every package physics query instead of `~0`: the Direct overlap and sphere cast (Straight, Arc, Hitscan, Beam, and so the Bounce and Pierce tests and `PredictPath`), the area overlap sphere (`AreaEffect` bursts and occupancy), and the ground field capsule (pulses and occupancy). A collider on a layer outside the mask is never returned, so it is skipped the way a trigger is: no hit, no `Hit` event, and a hit never puts it in the ignore slot. The layer tested is the collider's own, not that of the `IDamageable` above it. The mask is one per world and is read on every query, so a change applies to live shots and fields from their next query; a target inside an occupancy `AreaEffect` or `GroundField` whose layer is then masked out gets its `OccupancyExit` on that query, and re-adding the layer of a collider a shot is inside is an immediate overlap hit, as enabling the collider would be. Any new physics query in `PhysicsHitQuery` must pass the mask. Published hit targets and shield spheres have no layer and are not filtered. The check of whether a shot still touches its one-slot ignore collider keeps using that collider's own layer.
+- **Why:** The game's prop debris must collide with the ground and walls but let shots through (veerdonk/Projectile-System#106, for veerdonk/UntitledTowerGame#964). The package tested every layer, and the only way to hide a solid collider was to parent it under a `ProjectileView`. A world-wide mask is the CR's ask and the cheapest filter: PhysX drops the collider before the package sees it. A per-shot mask (`SpawnRequest`) or per-Recipe mask was not asked for and would need a row field and a copy onto every package-made spawn; `SpawnRequest.IgnoreColliders` already covers per-shot skips.
+- **Consequences:** One new member on the public interface (a game's own `IProjectileWorld` implementation must add it); the default changes nothing. A target whose collider is outside the mask is not hit by area or ground queries either, and no longer blocks or bounces a shot; a game that wants area hits on it publishes it with `SetHitTarget`. A world built on another internal hit query stores the mask without using it. Phase 59.
+
 ## ADR-064 — Live instances by id, and a cached list of homing-only poses
 
 - **Date:** 2026-11-18

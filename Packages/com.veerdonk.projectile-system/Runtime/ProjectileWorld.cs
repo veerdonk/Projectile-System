@@ -32,6 +32,7 @@ namespace Veerdonk.ProjectileSystem
         EntityQuery liveQuery;
         int nextId = 1;
         int pendingHead;
+        LayerMask hitLayers = ~0;
         bool disposed;
 
         /// <summary>
@@ -362,6 +363,19 @@ namespace Veerdonk.ProjectileSystem
         {
             ThrowIfDisposed();
             hitTargets.Remove(id);
+        }
+
+        /// <inheritdoc />
+        public LayerMask HitLayers
+        {
+            get => hitLayers;
+            set
+            {
+                ThrowIfDisposed();
+                hitLayers = value;
+                if (hitQuery is PhysicsHitQuery physics)
+                    physics.Layers = value;
+            }
         }
 
         /// <inheritdoc />

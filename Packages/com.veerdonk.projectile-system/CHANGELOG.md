@@ -5,6 +5,13 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.22] - 2026-12-04
+
+### Added
+
+- `IProjectileWorld.HitLayers`: a `LayerMask` for what colliders shots can hit, default every layer. A collider on a layer outside the mask is skipped, as a trigger is, by Direct sweeps (Straight, Arc, Hitscan, Beam, and so Bounce and Pierce), `AreaEffect` bursts and occupancy, `GroundField` pulses and occupancy, and `PredictPath`. It is read on every query, so a change applies to live shots and fields, and a target inside an occupancy area whose layer is masked out gets its `OccupancyExit`. The layer is the collider's own, not its parent's. Published hit targets (`SetHitTarget`) and shield spheres are not filtered. A game that implements `IProjectileWorld` itself must add the property.
+- Tooltips on the base stats of a Recipe asset (Id, Delivery, Speed, Radius, Lifetime Seconds, Beam Pulse Seconds, Max Range, Gravity, Damage, Critical Chance, Mana Cost, Effect Radius, Presentation Id, and both generation budgets). Effect Radius states its unit and that a game may also read it as the size of effects it adds to the shot. No runtime change.
+
 ## [0.2.21] - 2026-11-18
 
 ### Changed

@@ -19,6 +19,27 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         [Test]
+        public void BaseStatFields_HaveTooltips()
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            int checkedFields = 0;
+            foreach (System.Reflection.FieldInfo field in typeof(RecipeAsset).GetFields(flags))
+            {
+                if (!field.IsDefined(typeof(SerializeField), false))
+                    continue;
+
+                var tooltip = (TooltipAttribute)Attribute.GetCustomAttribute(field, typeof(TooltipAttribute));
+                Assert.IsNotNull(tooltip, field.Name);
+                Assert.IsNotEmpty(tooltip.tooltip, field.Name);
+                checkedFields++;
+            }
+
+            Assert.AreEqual(15, checkedFields);
+            System.Reflection.FieldInfo effectRadius = typeof(RecipeAsset).GetField("effectRadius", flags);
+            StringAssert.Contains("meters", ((TooltipAttribute)Attribute.GetCustomAttribute(effectRadius, typeof(TooltipAttribute))).tooltip);
+        }
+
+        [Test]
         public void Pierce_IsInOnHitCatalog_NotOnSpawn()
         {
             Assert.IsTrue(Contains(RecipeAssetEditor.ModifiersFor(RecipeStage.OnHit), typeof(Pierce)));
