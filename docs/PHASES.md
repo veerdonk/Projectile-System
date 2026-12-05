@@ -1268,6 +1268,37 @@ Follow-up to phase 57 (veerdonk/Projectile-System#103): the remaining per-tick c
 
 **Stop.** Play Mode debug tooling is **phase 34**.
 
+## Phase 59 — Hit layer mask
+
+Change request veerdonk/Projectile-System#106 from the game board (veerdonk/UntitledTowerGame#964). Runs before phase 34. ADR-065. Version **0.2.22**.
+
+**In scope**
+
+- `IProjectileWorld.HitLayers` (`LayerMask`, default every layer) on the interface and `ProjectileWorld`
+- `PhysicsHitQuery` passes it to the Direct overlap and sphere cast, the area overlap sphere, and the ground field capsule
+- Play Mode tests (`HitLayersPlayModeTests`): the default hits a collider on any layer; with a layer masked out a Straight shot, a shot spawned inside the collider, a Hitscan, a Beam, Pierce, Bounce, an area burst, a ground field pulse, and `PredictPath` skip it; a mask set while a shot flies or a field lives applies from the next query, and ends an occupancy with `OccupancyExit`; an empty mask still hits a published hit target
+
+**Out of scope:** a per-shot or per-Recipe mask; layers for published hit targets or shield spheres; changing the trigger, `ProjectileView`, or ignore rules
+
+**Proof:** Play Mode tests above.
+
+**Stop.** Play Mode debug tooling is **phase 34**.
+
+## Phase 60 — RecipeAsset tooltips
+
+Change request veerdonk/Projectile-System#107. Runs before phase 34. No ADR: inspector text only. Version **0.2.22**.
+
+**In scope**
+
+- `[Tooltip]` on every base-stat field of `RecipeAsset` (id, delivery, speed, radius, lifetime, beam pulse, max range, gravity, damage, critical chance, mana cost, effect radius, presentation id, both generation budgets). Effect Radius uses the CR's text
+- Edit Mode test (`RecipeAssetTests`): every serialized base-stat field has a tooltip
+
+**Out of scope:** tooltips on modifier rows, `ModifierKit`, or `MultiplyPatternAsset`; any runtime change
+
+**Proof:** Edit Mode test above; hover the fields on a Recipe asset.
+
+**Stop.** Play Mode debug tooling is **phase 34**.
+
 ## Later (not scheduled)
 
 - Unity Physics and/or Entities Graphics adapters

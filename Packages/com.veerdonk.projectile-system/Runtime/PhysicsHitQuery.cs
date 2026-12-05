@@ -22,6 +22,8 @@ namespace Veerdonk.ProjectileSystem
 
         public HitTargetCatalog HitTargets { get; set; }
 
+        public int Layers { get; set; } = ~0;
+
         public bool TryCast(ProjectileId instanceId, Vector3 origin, Vector3 direction, float distance, float radius, out HitInfo hit)
         {
             bool hold = holdIgnore.Remove(instanceId);
@@ -34,7 +36,7 @@ namespace Veerdonk.ProjectileSystem
             ignoreColliderByInstance.TryGetValue(instanceId, out Collider ignore);
             ignoreSetByInstance.TryGetValue(instanceId, out List<Collider> ignoreSet);
 
-            int overlapCount = OverlapSphere(origin, radius, ~0, ref overlapBuffer);
+            int overlapCount = OverlapSphere(origin, radius, Layers, ref overlapBuffer);
 
             Vector3 incoming = direction.sqrMagnitude > 1e-12f ? direction.normalized : Vector3.forward;
             HitInfo publishedHit = default;
@@ -169,7 +171,7 @@ namespace Veerdonk.ProjectileSystem
             if (!PulseClock.IsUsableRadius(radius))
                 return;
 
-            int count = OverlapSphere(center, radius, ~0, ref overlapBuffer);
+            int count = OverlapSphere(center, radius, Layers, ref overlapBuffer);
 
             ignoreSetByInstance.TryGetValue(instanceId, out List<Collider> ignoreSet);
             for (int i = 0; i < count; i++)
@@ -549,7 +551,7 @@ namespace Veerdonk.ProjectileSystem
         int OverlapCapsule(Vector3 point0, Vector3 point1, float radius)
         {
             int count;
-            while ((count = Physics.OverlapCapsuleNonAlloc(point0, point1, radius, overlapBuffer, ~0, QueryTriggerInteraction.Ignore)) == overlapBuffer.Length
+            while ((count = Physics.OverlapCapsuleNonAlloc(point0, point1, radius, overlapBuffer, Layers, QueryTriggerInteraction.Ignore)) == overlapBuffer.Length
                    && Grow(ref overlapBuffer))
             {
             }
@@ -560,7 +562,7 @@ namespace Veerdonk.ProjectileSystem
         int SphereCast(Vector3 origin, float radius, Vector3 direction, float distance)
         {
             int count;
-            while ((count = Physics.SphereCastNonAlloc(origin, radius, direction, castBuffer, distance, ~0, QueryTriggerInteraction.Ignore)) == castBuffer.Length
+            while ((count = Physics.SphereCastNonAlloc(origin, radius, direction, castBuffer, distance, Layers, QueryTriggerInteraction.Ignore)) == castBuffer.Length
                    && Grow(ref castBuffer))
             {
             }

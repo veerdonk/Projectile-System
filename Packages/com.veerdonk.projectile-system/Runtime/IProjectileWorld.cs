@@ -133,6 +133,17 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         IGroundFieldSurface GroundFieldSurface { get; set; }
 
+        /// <summary>
+        /// Layers whose colliders shots can hit. Default every layer. A collider on a layer outside the mask is skipped,
+        /// as a trigger is, by Direct sweeps (Straight, Arc, Hitscan, Beam, and so Bounce and Pierce), <c>AreaEffect</c>
+        /// bursts and occupancy, <c>GroundField</c> pulses and occupancy, and <see cref="PredictPath"/>. A skip is not a hit.
+        /// The layer is the collider's own, not its parent's. Read on every query, so a change applies to live shots
+        /// and fields from the next query on; a target inside an occupancy area whose layer is then masked out leaves it
+        /// (<see cref="HitSource.OccupancyExit"/>).
+        /// Published hit targets (<c>SetHitTarget</c>) and shield spheres have no layer and are not filtered.
+        /// </summary>
+        LayerMask HitLayers { get; set; }
+
         /// <summary>Raised for each hit produced by the query pipeline.</summary>
         event Action<HitInfo> Hit;
 
