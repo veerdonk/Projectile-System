@@ -34,10 +34,13 @@ This is a Unity 6 LTS (`6000.6.0f1`) embedded UPM package plus a sandbox lab. Sp
 
 One session's leftovers, overwritten by the next — not a spec, and safe to delete. A rule the next phase must follow belongs in `docs/PHASES.md`, an architectural choice in `docs/DECISIONS.md`, a DOTS trap in `docs/ECS.md`, an Editor or MCP trap in `docs/MCP.md`.
 
-**Phases 59 and 60 — Hit layer mask, RecipeAsset tooltips (done; phase 34 is next)**
+**Phase 61 — Homing turning circle and reachable Multiply locks (done; phase 34 is next)**
 
-- Change requests veerdonk/Projectile-System#106 (game card UntitledTowerGame #964) and #107. Both ship in **0.2.22** (CHANGELOG dated 2026-12-04), on branch `cr-106-107-hit-layer-mask-tooltips`. ADR-065 for the mask; the tooltips have no ADR.
-- Edit Mode **569/569**, Play Mode **73/73**. Tests ran in Unity batch mode (`Unity.exe -batchmode -runTests -testPlatform EditMode|PlayMode`, no `-quit`), because the only open Editor was the game's. The Unity MCP server then lists only `UntitledTowerGame`; check `mcpforunity://instances` before calling a tool, or it runs in the wrong project.
+- Change request veerdonk/Projectile-System#109, from the game (no game card yet). Version **0.2.23** (CHANGELOG dated 2026-12-08), on branch `cr-109-homing-no-orbit-reachable-locks`. ADR-066.
+- Edit Mode **580/580**, Play Mode **73/73**. Tests ran in Unity batch mode (`Unity.exe -batchmode -runTests -testPlatform EditMode|PlayMode`, no `-quit`), because the only open Editor was the game's. The Unity MCP server then lists only `UntitledTowerGame`; check `mcpforunity://instances` before calling a tool, or it runs in the wrong project.
+- The hold in `Homing.Apply` needs both tests: inside the turning circle and `toTarget · travel <= 0`. Without the second, a shot circles its target at twice the radius (it turns one tick and holds the next), and a weak Homing no longer bends toward a target in front. `HomingTests.Homing100_HitsSandboxDummy_Homing10_Misses` and `HomingTurnCircleTests` catch both.
+- `KinkHitscan` sets `ModifierContext.HomingKinks` after `BindContext`; any new caller of `Homing.Apply` for a Hitscan or Beam polyline must set it too, or the polyline stops bending near a target.
+- The `.github/context-cold.md` and `.github/copilot-instructions.md` edits in the working tree are not part of this phase.
 - `List<int>.Sort()` allocates under this Mono; `HitTargetCatalog` sorts its candidates by hand. Measure with `Is.Not.AllocatingGCMemory()` before trusting a BCL helper in a hot path.
 - Any new path that enables or disables a pooled entity must keep `SimulationBridge.LiveEntities` in step (ADR-064).
 - Left for the owner, found by the audit and not done: homing acquisition still scans every published target per unlocked shot (no spatial index); a curving Beam re-acquires on each of up to 128 steps per pulse; `PhysicsHitQuery` runs an `OverlapSphere` before every cast and `GetComponentInParent` per overlapped collider; pool rent and return are structural changes; a straight Beam view is one cylinder per 0.5 m; `SyncViewRadius` writes `localScale` every tick; beam segments still flip `SetParent` twice per rebuild.

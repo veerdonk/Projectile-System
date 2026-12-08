@@ -26,6 +26,10 @@ namespace Veerdonk.ProjectileSystem
     /// does not re-lock the dummy it is still overlapping. Once it is behind travel it stays a fallback: the default
     /// acquisition locks it only when no other candidate is in the cone. Multiply children spawned by a Target hit
     /// start with that target as their fallback.
+    /// On Straight and Arc, while the steering position is beside or behind travel and inside the shot's turning circle
+    /// (radius = speed / turn rate in radians per second, on the target's side of travel) the lock is kept and the shot
+    /// does not turn: it flies on until the target is on or outside that circle, so it never circles a target it cannot
+    /// turn onto. A target in front of travel is always turned toward.
     /// </summary>
     [Serializable]
     [ModifierStage(RecipeStage.OnTick)]
@@ -165,12 +169,38 @@ namespace Veerdonk.ProjectileSystem
             }
 
             Vector3 currentDir = current / speed;
+            if (!context.HomingKinks
+                && Vector3.Dot(toTarget, currentDir) <= 0f
+                && InsideTurnCircle(toTarget, currentDir, TurnRadius(speed, TurnRateDegreesPerSecond)))
+                return;
+
             float maxRadians = TurnRateDegreesPerSecond * context.DeltaTime * Mathf.Deg2Rad;
             if (maxRadians < 0f)
                 maxRadians = 0f;
 
             Vector3 newDir = Vector3.RotateTowards(currentDir, toTarget.normalized, maxRadians, 0f);
             context.Velocity = newDir * speed;
+        }
+
+        /// <summary>Meters, or 0 when the shot does not turn or does not move.</summary>
+        internal static float TurnRadius(float speed, float turnRateDegreesPerSecond)
+        {
+            return speed > 0f && turnRateDegreesPerSecond > 0f ? speed / (turnRateDegreesPerSecond * Mathf.Deg2Rad) : 0f;
+        }
+
+        /// <summary>
+        /// True when a shot flying along <paramref name="travelDirection"/> (unit) cannot turn onto the point at
+        /// <paramref name="toTarget"/> from it: the point is inside the circle of <paramref name="turnRadius"/> that
+        /// touches travel on the point's side.
+        /// </summary>
+        internal static bool InsideTurnCircle(Vector3 toTarget, Vector3 travelDirection, float turnRadius)
+        {
+            if (!(turnRadius > 0f))
+                return false;
+
+            float along = Vector3.Dot(toTarget, travelDirection);
+            float side = (toTarget - travelDirection * along).magnitude;
+            return toTarget.sqrMagnitude < 2f * side * turnRadius;
         }
 
         bool TryAcquireLock(ModifierContext context, out HomingTarget target, out bool steer, out Vector3 position)

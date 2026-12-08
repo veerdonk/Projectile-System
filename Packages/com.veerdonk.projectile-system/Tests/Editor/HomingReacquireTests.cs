@@ -197,7 +197,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 var locks = new List<HomingLockInfo>();
                 world.HomingLocked += info => locks.Add(info);
                 Vector3 hitPoint = new Vector3(0f, 0f, 5f);
-                world.SetHomingCandidate(A, hitPoint + new Vector3(4f, 0f, -1f));
+                world.SetHomingCandidate(A, hitPoint + new Vector3(4f, 0f, -3f));
                 world.SetHomingCandidate(B, hitPoint + new Vector3(-5f, 0f, -4f));
                 world.Spawn(new SpawnRequest
                 {

@@ -1299,6 +1299,22 @@ Change request veerdonk/Projectile-System#107. Runs before phase 34. No ADR: ins
 
 **Stop.** Play Mode debug tooling is **phase 34**.
 
+## Phase 61 — Homing turning circle and reachable Multiply locks
+
+Change request veerdonk/Projectile-System#109 from the game. Runs before phase 34. ADR-066. Version **0.2.23**.
+
+**In scope**
+
+- `Homing`: on Straight and Arc, keep the lock and do not turn while the steering position is beside or behind travel and inside the shot's turning circle
+- `Multiply` `LockRange`: with `Homing` on a Straight or Arc child Recipe, candidates a child can turn onto come before the others, nearest first in each group
+- Edit Mode tests (`HomingTurnCircleTests`, `MultiplyDirectionLockTests`): a target beside travel and inside the circle is not turned toward and is reached after flying on; a target in front of travel, outside the circle, or straight behind is turned toward at the full rate; homing children lock the reachable candidate first; with none reachable, or a child with no Homing, the order is nearest first
+
+**Out of scope:** Beam and Hitscan; a per-child direction or a speed modifier in the reachability test; a delay before Homing starts; changing which lock an unassigned shot acquires
+
+**Proof:** Edit Mode tests above.
+
+**Stop.** Play Mode debug tooling is **phase 34**.
+
 ## Later (not scheduled)
 
 - Unity Physics and/or Entities Graphics adapters

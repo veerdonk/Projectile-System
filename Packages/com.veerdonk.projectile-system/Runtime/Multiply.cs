@@ -15,7 +15,8 @@ namespace Veerdonk.ProjectileSystem
     /// On OnInterval the period comes from <see cref="Interval"/> on the Recipe's OnSpawn list.
     /// <see cref="Direction"/> <see cref="MultiplyDirection.Up"/> sends every child along world up instead.
     /// <see cref="LockRange"/> above 0 spreads spawn homing locks over the nearby candidates: child <c>i</c> locks the
-    /// <c>i mod m</c>-th nearest of the <c>m</c> in range.
+    /// <c>i mod m</c>-th nearest of the <c>m</c> in range. When the child Recipe has <see cref="Homing"/>, the candidates
+    /// a child can turn onto come first: those outside its turning circle as it leaves the split origin.
     /// Children spawned by a Target hit start with that target as their Homing fallback.
     /// </summary>
     [Serializable]
@@ -128,6 +129,10 @@ namespace Veerdonk.ProjectileSystem
         /// Meters around the split origin (hit point, pierce exit, or position) whose candidates the children's spawn homing
         /// locks are spread over: child <c>i</c> locks the <c>i mod m</c>-th nearest of the <c>m</c> in range, and the parent's
         /// hit target only when it is the only one. 0 (default) assigns nothing.
+        /// With <see cref="Homing"/> on a Straight or Arc child Recipe, the order is reachable candidates first, then the
+        /// others, nearest first in each group. A candidate is reachable when it is outside the turning circle (the child
+        /// Recipe's Speed over its highest Homing turn rate) of a child leaving the split origin along the children's shared
+        /// direction: world up for <see cref="MultiplyDirection.Up"/>, otherwise the hit normal or travel.
         /// </summary>
         public float LockRange
         {
@@ -194,7 +199,7 @@ namespace Veerdonk.ProjectileSystem
             HomingTarget hitTarget = context.HasHit && context.Hit.Kind == HitKind.Target
                 ? HomingTarget.Assigned(context.Hit.TargetId)
                 : default;
-            int locks = GatherLocks(context, origin, hitTarget);
+            int locks = GatherLocks(context, origin, hitTarget, layoutForward);
 
             for (int i = 0; i < n; i++)
             {
@@ -231,13 +236,15 @@ namespace Veerdonk.ProjectileSystem
             return Quaternion.LookRotation(flat, Vector3.up);
         }
 
-        int GatherLocks(ModifierContext context, Vector3 origin, HomingTarget hitTarget)
+        int GatherLocks(ModifierContext context, Vector3 origin, HomingTarget hitTarget, Vector3 childForward)
         {
             LockCandidates.Clear();
             if (!(LockRange > 0f))
                 return 0;
 
             float maxSqr = LockRange * LockRange;
+            float turnRadius = childForward.sqrMagnitude > 1e-12f ? ChildTurnRadius() : 0f;
+            var reach = new Reach { Origin = origin, MaxSqr = maxSqr, Forward = childForward.normalized, TurnRadius = turnRadius };
             bool hitTargetInRange = false;
             HitTargetCatalog hitTargets = context.HitTargets;
             if (hitTargets != null)
@@ -246,7 +253,7 @@ namespace Veerdonk.ProjectileSystem
                 for (int i = 0; i < hitCount; i++)
                 {
                     hitTargets.AimAt(i, out TargetId id, out Vector3 position);
-                    ConsiderLock(context, id, position, origin, maxSqr, hitTarget, ref hitTargetInRange);
+                    ConsiderLock(context, id, position, reach, hitTarget, ref hitTargetInRange);
                 }
             }
 
@@ -255,7 +262,7 @@ namespace Veerdonk.ProjectileSystem
             for (int i = 0; i < count; i++)
             {
                 catalog.GetHomingOnly(i, out TargetId id, out Vector3 position);
-                ConsiderLock(context, id, position, origin, maxSqr, hitTarget, ref hitTargetInRange);
+                ConsiderLock(context, id, position, reach, hitTarget, ref hitTargetInRange);
             }
 
             if (LockCandidates.Count == 0 && hitTargetInRange)
@@ -264,20 +271,37 @@ namespace Veerdonk.ProjectileSystem
             return LockCandidates.Count;
         }
 
+        float ChildTurnRadius()
+        {
+            Recipe child = ChildRecipe;
+            IModifier[] onTick = child.OnTick;
+            if (onTick == null || child.Delivery == Delivery.Hitscan || child.Delivery == Delivery.Beam)
+                return 0f;
+
+            float turnRate = 0f;
+            for (int i = 0; i < onTick.Length; i++)
+            {
+                if (onTick[i] is Homing homing)
+                    turnRate = Mathf.Max(turnRate, homing.TurnRateDegreesPerSecond);
+            }
+
+            return Homing.TurnRadius(child.Speed, turnRate);
+        }
+
         static void ConsiderLock(
             ModifierContext context,
             TargetId id,
             Vector3 position,
-            Vector3 origin,
-            float maxSqr,
+            in Reach reach,
             HomingTarget hitTarget,
             ref bool hitTargetInRange)
         {
             if (context.ShooterTarget.IsAssigned && id.Equals(context.ShooterTarget.Id))
                 return;
 
-            float sqrDistance = (position - origin).sqrMagnitude;
-            if (sqrDistance > maxSqr)
+            Vector3 offset = position - reach.Origin;
+            float sqrDistance = offset.sqrMagnitude;
+            if (sqrDistance > reach.MaxSqr)
                 return;
 
             if (hitTarget.IsAssigned && id.Equals(hitTarget.Id))
@@ -286,16 +310,31 @@ namespace Veerdonk.ProjectileSystem
                 return;
             }
 
+            bool unreachable = Homing.InsideTurnCircle(offset, reach.Forward, reach.TurnRadius);
             int at = LockCandidates.Count;
-            while (at > 0 && LockCandidates[at - 1].SqrDistance > sqrDistance)
+            while (at > 0 && ComesAfter(LockCandidates[at - 1], unreachable, sqrDistance))
                 at--;
-            LockCandidates.Insert(at, new LockCandidate { Id = id, SqrDistance = sqrDistance });
+            LockCandidates.Insert(at, new LockCandidate { Id = id, SqrDistance = sqrDistance, Unreachable = unreachable });
+        }
+
+        static bool ComesAfter(in LockCandidate kept, bool unreachable, float sqrDistance)
+        {
+            return kept.Unreachable != unreachable ? kept.Unreachable : kept.SqrDistance > sqrDistance;
         }
 
         struct LockCandidate
         {
             public TargetId Id;
             public float SqrDistance;
+            public bool Unreachable;
+        }
+
+        struct Reach
+        {
+            public Vector3 Origin;
+            public float MaxSqr;
+            public Vector3 Forward;
+            public float TurnRadius;
         }
 
         static bool ContinuesPastTarget(ModifierContext context)
