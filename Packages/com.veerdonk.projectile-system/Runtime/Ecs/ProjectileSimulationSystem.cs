@@ -762,6 +762,7 @@ namespace Veerdonk.ProjectileSystem
                 return;
 
             BindContext(entity, hasHit: false, default, dt: dt);
+            Bridge.ModifierContext.HomingKinks = true;
             for (int i = 0; i < onTick.Length; i++)
             {
                 if (onTick[i] is Homing homing)

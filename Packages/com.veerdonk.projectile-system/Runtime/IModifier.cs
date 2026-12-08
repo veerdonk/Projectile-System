@@ -184,6 +184,9 @@ namespace Veerdonk.ProjectileSystem
         /// <summary>True after Homing dropped a lock whose target is not published. A Beam then self-acquires like an unassigned one.</summary>
         internal bool HomingLockDropped { get; set; }
 
+        /// <summary>True while Homing bends a Hitscan polyline, where it turns onto a target inside its turning circle too.</summary>
+        internal bool HomingKinks { get; set; }
+
         internal bool IsHeldLock(in HomingTarget target)
         {
             return target.IsAssigned && HomingHeldLock.IsAssigned && target.Id.Equals(HomingHeldLock.Id);
@@ -489,6 +492,7 @@ namespace Veerdonk.ProjectileSystem
             HomingAimPointUsed = state.HomingAimPointUsed;
             HomingHeldLock = state.HomingHeldLock;
             HomingLockDropped = false;
+            HomingKinks = false;
             ShieldResponse = state.ShieldResponse;
         }
 

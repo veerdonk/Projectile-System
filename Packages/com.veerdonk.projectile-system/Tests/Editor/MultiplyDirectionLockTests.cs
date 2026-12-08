@@ -358,14 +358,106 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 pose);
         }
 
+        [Test]
+        public void LockRange_HomingChildren_LockTheCandidateTheyCanTurnOntoFirst()
+        {
+            var inside = new TargetId(1);
+            var outside = new TargetId(2);
+            AssertLockOrder(
+                3,
+                HomingChild("lock-reach-child"),
+                MultiplyDirection.Up,
+                w =>
+                {
+                    w.SetHomingCandidate(inside, HitPoint + new Vector3(2f, 0f, 0f));
+                    w.SetHomingCandidate(outside, HitPoint + new Vector3(8f, 0f, 0f));
+                },
+                outside,
+                inside,
+                outside);
+        }
+
+        [Test]
+        public void LockRange_HomingChildren_WithNoneInReachKeepNearestFirst()
+        {
+            var near = new TargetId(1);
+            var far = new TargetId(2);
+            AssertLockOrder(
+                2,
+                HomingChild("lock-no-reach-child"),
+                MultiplyDirection.Up,
+                w =>
+                {
+                    w.SetHomingCandidate(far, HitPoint + new Vector3(4f, 0f, 0f));
+                    w.SetHomingCandidate(near, HitPoint + new Vector3(2f, 0f, 0f));
+                },
+                near,
+                far);
+        }
+
+        [Test]
+        public void LockRange_ChildrenWithNoHoming_KeepNearestFirstInsideTheTurnCircle()
+        {
+            var near = new TargetId(1);
+            var far = new TargetId(2);
+            AssertLockOrder(
+                2,
+                MakeChild("lock-no-homing-child"),
+                MultiplyDirection.Up,
+                w =>
+                {
+                    w.SetHomingCandidate(near, HitPoint + new Vector3(2f, 0f, 0f));
+                    w.SetHomingCandidate(far, HitPoint + new Vector3(8f, 0f, 0f));
+                },
+                near,
+                far);
+        }
+
+        [Test]
+        public void LockRange_HomingChildrenAlongTheHitNormal_LockTheCandidateAheadBeforeTheOneBeside()
+        {
+            var beside = new TargetId(1);
+            var ahead = new TargetId(2);
+            AssertLockOrder(
+                2,
+                HomingChild("lock-surface-reach-child"),
+                MultiplyDirection.Surface,
+                w =>
+                {
+                    w.SetHomingCandidate(beside, HitPoint + new Vector3(2f, 0f, 0f));
+                    w.SetHomingCandidate(ahead, HitPoint + new Vector3(0f, 0f, -6f));
+                },
+                ahead,
+                beside);
+        }
+
+        static Recipe HomingChild(string id)
+        {
+            return SimulationTestHelper.CreateRecipe(
+                id,
+                speed: 20f,
+                lifetime: 2f,
+                radius: 0.2f,
+                onTick: new IModifier[] { new Homing(360f) });
+        }
+
         static void AssertLockOrder(int count, System.Action<ProjectileWorld> setup, params TargetId[] expected)
         {
-            Recipe child = MakeChild("lock-order-child");
+            AssertLockOrder(count, MakeChild("lock-order-child"), MultiplyDirection.Surface, setup, expected);
+        }
+
+        static void AssertLockOrder(
+            int count,
+            Recipe child,
+            MultiplyDirection direction,
+            System.Action<ProjectileWorld> setup,
+            params TargetId[] expected)
+        {
             var locks = new List<TargetId>();
             var spawned = new List<ProjectileId>();
             List<Child> children = SplitOnHit(
                 child,
-                new IModifier[] { new Multiply(count, child, 0f, null, MultiplyDirection.Surface, 10f) },
+                new IModifier[] { new Multiply(count, child, 0f, null, direction, 10f) },
                 Vector3.back,
                 out ProjectileWorld world,
                 w =>

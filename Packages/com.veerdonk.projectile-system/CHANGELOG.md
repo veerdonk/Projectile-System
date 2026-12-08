@@ -5,6 +5,13 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.23] - 2026-12-08
+
+### Changed
+
+- `Homing` on a Straight or Arc shot keeps its lock but does not turn while the target is beside or behind travel and inside the shot's turning circle (radius = speed / turn rate in radians per second). The shot flies on until it can turn onto the target, so it no longer circles a target it cannot reach. A target in front of travel or outside the circle is steered toward exactly as before. Hitscan and Beam are unchanged.
+- `Multiply` with a `LockRange` and a Straight or Arc child Recipe that has `Homing` gives its spawn locks to the candidates a child can turn onto first, then to the others, nearest first in each group. Child `i` still locks the `i mod m`-th of that order. A child Recipe with no `Homing` keeps the nearest-first order.
+
 ## [0.2.22] - 2026-12-04
 
 ### Added
