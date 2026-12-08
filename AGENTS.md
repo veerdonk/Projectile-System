@@ -34,12 +34,14 @@ This is a Unity 6 LTS (`6000.6.0f1`) embedded UPM package plus a sandbox lab. Sp
 
 One session's leftovers, overwritten by the next — not a spec, and safe to delete. A rule the next phase must follow belongs in `docs/PHASES.md`, an architectural choice in `docs/DECISIONS.md`, a DOTS trap in `docs/ECS.md`, an Editor or MCP trap in `docs/MCP.md`.
 
-**Phase 61 — Homing turning circle and reachable Multiply locks (done; phase 34 is next)**
+**Phase 62 — Generic modifier copy (done; phase 34 is next)**
 
-- Change request veerdonk/Projectile-System#109, from the game (no game card yet). Version **0.2.23** (CHANGELOG dated 2026-12-08), on branch `cr-109-homing-no-orbit-reachable-locks`. ADR-066.
-- Edit Mode **583/583**, Play Mode **73/73**. Tests ran in Unity batch mode (`Unity.exe -batchmode -runTests -testPlatform EditMode|PlayMode`, no `-quit`), because the only open Editor was the game's. The Unity MCP server then lists only `UntitledTowerGame`; check `mcpforunity://instances` before calling a tool, or it runs in the wrong project.
-- The hold in `Homing.Apply` needs both tests: inside the turning circle and `toTarget · travel <= 0`. Without the second, a shot circles its target at twice the radius (it turns one tick and holds the next), and a weak Homing no longer bends toward a target in front. `HomingTests.Homing100_HitsSandboxDummy_Homing10_Misses` and `HomingTurnCircleTests` catch both.
-- `KinkHitscan` sets `ModifierContext.HomingKinks` after `BindContext`; any new caller of `Homing.Apply` for a Hitscan or Beam polyline must set it too, or the polyline stops bending near a target.
+- Change request from the game (no issue number, written against package 0.2.22). Version **0.2.24** (CHANGELOG dated 2026-12-08), on branch `cr-clone-generic-copy`. ADR-067.
+- Edit Mode **599/599**, Play Mode **73/73**. Tests ran in Unity batch mode (`Unity.exe -batchmode -runTests -testPlatform EditMode|PlayMode`, no `-quit`), because the open Editors were other projects. The Unity MCP server then lists only those; check `mcpforunity://instances` before calling a tool, or it runs in the wrong project.
+- `ModifierCloner` copies only fields Unity serializes. A new modifier, status, or pattern that keeps per-Recipe state in a private field without `[SerializeField]` shares that reference with its copies; give it the attribute or fill it in `IDeserializationCallback.OnDeserialization`, which every copy gets.
+- A new modifier that holds a child Recipe needs its own lines in `ModifierCloner.Finish`, beside `Multiply` and `Multicast`.
+- `ProjectileWorld.ApplyMotionModifiers` and `RecipeAssetEditor` still list modifier types by hand; a new field on a modifier must still be drawn in the inspector.
+- The hold in `Homing.Apply` needs both tests (inside the turning circle and `toTarget · travel <= 0`); `KinkHitscan` sets `ModifierContext.HomingKinks` after `BindContext`, and any new caller of `Homing.Apply` for a Hitscan or Beam polyline must set it too (phase 61).
 - The `.github/context-cold.md` and `.github/copilot-instructions.md` edits in the working tree are not part of this phase.
 - `List<int>.Sort()` allocates under this Mono; `HitTargetCatalog` sorts its candidates by hand. Measure with `Is.Not.AllocatingGCMemory()` before trusting a BCL helper in a hot path.
 - Any new path that enables or disables a pooled entity must keep `SimulationBridge.LiveEntities` in step (ADR-064).

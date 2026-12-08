@@ -112,7 +112,12 @@ namespace Veerdonk.ProjectileSystem
 
         /// <summary>
         /// Independent copy of stats and lists. <see cref="Id"/> is copied until the caller changes it.
-        /// Modifiers are cloned with the same path as <see cref="RecipeAsset.ToRecipe"/>.
+        /// Each modifier, status, Multiply pattern, and Multicast pattern is a new instance of the same type, a game's own
+        /// types included, with or without a parameterless constructor. Fields Unity serializes are copied, arrays, lists,
+        /// and <c>[SerializeReference]</c> values included. A <see cref="UnityEngine.Object"/> reference and a field Unity
+        /// does not serialize (a <see cref="Homing.Acquisition"/>, a runtime child Recipe) keep the source's reference.
+        /// A copy that implements <see cref="System.Runtime.Serialization.IDeserializationCallback"/> gets its callback.
+        /// <see cref="RecipeAsset.ToRecipe"/> and <see cref="ModifierKit.ApplyTo"/> copy the same way.
         /// </summary>
         public Recipe Clone()
         {

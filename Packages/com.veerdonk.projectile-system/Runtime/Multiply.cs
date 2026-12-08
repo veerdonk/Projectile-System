@@ -97,6 +97,12 @@ namespace Veerdonk.ProjectileSystem
         /// <summary>Authored child asset. Resolved by <see cref="RecipeAsset.ToRecipe"/>.</summary>
         public RecipeAsset ChildAsset => childAsset;
 
+        internal void BindChild(Recipe resolved)
+        {
+            childRecipe = resolved ?? throw new ArgumentNullException(nameof(resolved));
+            childAsset = null;
+        }
+
         /// <summary>
         /// Square, Circle, and RandomCircle: meters between pips (0 stacks).
         /// <see cref="GridMultiplyPattern"/>: cone half-angle in degrees (0 keeps every child parallel).
