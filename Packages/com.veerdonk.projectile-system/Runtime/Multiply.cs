@@ -15,7 +15,7 @@ namespace Veerdonk.ProjectileSystem
     /// On OnInterval the period comes from <see cref="Interval"/> on the Recipe's OnSpawn list.
     /// <see cref="Direction"/> <see cref="MultiplyDirection.Up"/> sends every child along world up instead.
     /// <see cref="LockRange"/> above 0 spreads spawn homing locks over the nearby candidates: child <c>i</c> locks the
-    /// <c>i mod m</c>-th nearest of the <c>m</c> in range. When the child Recipe has <see cref="Homing"/>, the candidates
+    /// <c>i mod m</c>-th nearest of the <c>m</c> in range. When a Straight or Arc child Recipe has <see cref="Homing"/>, the candidates
     /// a child can turn onto come first: those outside its turning circle as it leaves the split origin.
     /// Children spawned by a Target hit start with that target as their Homing fallback.
     /// </summary>
@@ -132,7 +132,8 @@ namespace Veerdonk.ProjectileSystem
         /// With <see cref="Homing"/> on a Straight or Arc child Recipe, the order is reachable candidates first, then the
         /// others, nearest first in each group. A candidate is reachable when it is outside the turning circle (the child
         /// Recipe's Speed over its highest Homing turn rate) of a child leaving the split origin along the children's shared
-        /// direction: world up for <see cref="MultiplyDirection.Up"/>, otherwise the hit normal or travel.
+        /// direction: world up for <see cref="MultiplyDirection.Up"/>, otherwise the hit normal or travel. That includes a
+        /// candidate in front of the child, which Homing still turns toward but passes before it can hit.
         /// </summary>
         public float LockRange
         {
@@ -243,8 +244,9 @@ namespace Veerdonk.ProjectileSystem
                 return 0;
 
             float maxSqr = LockRange * LockRange;
-            float turnRadius = childForward.sqrMagnitude > 1e-12f ? ChildTurnRadius() : 0f;
-            var reach = new Reach { Origin = origin, MaxSqr = maxSqr, Forward = childForward.normalized, TurnRadius = turnRadius };
+            Vector3 forward = childForward.normalized;
+            float turnRadius = forward.sqrMagnitude > 0f ? ChildTurnRadius() : 0f;
+            var reach = new Reach { Origin = origin, MaxSqr = maxSqr, Forward = forward, TurnRadius = turnRadius };
             bool hitTargetInRange = false;
             HitTargetCatalog hitTargets = context.HitTargets;
             if (hitTargets != null)

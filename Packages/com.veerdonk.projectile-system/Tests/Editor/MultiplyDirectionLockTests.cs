@@ -413,6 +413,24 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 far);
         }
 
+        [Test]
+        public void LockRange_HomingChildrenAlongTheHitNormal_LockTheCandidateAheadBeforeTheOneBeside()
+        {
+            var beside = new TargetId(1);
+            var ahead = new TargetId(2);
+            AssertLockOrder(
+                2,
+                HomingChild("lock-surface-reach-child"),
+                MultiplyDirection.Surface,
+                w =>
+                {
+                    w.SetHomingCandidate(beside, HitPoint + new Vector3(2f, 0f, 0f));
+                    w.SetHomingCandidate(ahead, HitPoint + new Vector3(0f, 0f, -6f));
+                },
+                ahead,
+                beside);
+        }
+
         static Recipe HomingChild(string id)
         {
             return SimulationTestHelper.CreateRecipe(

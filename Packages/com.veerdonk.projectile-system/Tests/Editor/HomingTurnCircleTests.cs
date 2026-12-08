@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -59,6 +60,40 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         [Test]
+        public void TargetInsideTheTurnCircle_IsReachedAtACoarserTick()
+        {
+            Assert.Less(ClosestApproach(new Vector3(3f, -1.5f, 0f), 3f, 0.02f), 0.3f);
+        }
+
+        [Test]
+        public void Hitscan_TargetBesideTheMuzzleInsideTheTurnCircle_StillKinksOntoIt()
+        {
+            Recipe recipe = SimulationTestHelper.CreateRecipe(
+                "turn-circle-hitscan",
+                speed: Speed,
+                lifetime: 5f,
+                onTick: new IModifier[] { new Homing(120f) });
+            recipe.Delivery = Delivery.Hitscan;
+            (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(recipe);
+            using (world)
+            {
+                var seen = new List<HitInfo>();
+                world.Hit += info => seen.Add(info);
+                world.SetHitTarget(Target, new Vector3(3f, 0f, -0.1f), 0.5f);
+                world.Spawn(new SpawnRequest
+                {
+                    Recipe = recipe,
+                    Position = Vector3.zero,
+                    Direction = Vector3.forward,
+                    HomingTarget = HomingTarget.Assigned(Target)
+                });
+
+                Assert.AreEqual(1, seen.Count);
+                Assert.AreEqual(Target, seen[0].TargetId);
+            }
+        }
+
+        [Test]
         public void TargetOutsideTheTurnCircle_IsReached()
         {
             Assert.Less(ClosestApproach(new Vector3(8f, 0f, 0f), 3f), 0.25f);
@@ -89,7 +124,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             }
         }
 
-        static float ClosestApproach(Vector3 targetPosition, float seconds)
+        static float ClosestApproach(Vector3 targetPosition, float seconds, float dt = Dt)
         {
             Recipe recipe = HomingRecipe("turn-circle-reach");
             (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(recipe);
@@ -97,9 +132,9 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             {
                 ProjectileId id = Spawn(world, recipe, targetPosition);
                 float closest = float.MaxValue;
-                for (float t = 0f; t < seconds; t += Dt)
+                for (float t = 0f; t < seconds; t += dt)
                 {
-                    world.Tick(Dt);
+                    world.Tick(dt);
                     Assert.IsTrue(world.TryGetState(id, out Vector3 position, out _, out _));
                     closest = Mathf.Min(closest, Vector3.Distance(position, targetPosition));
                 }
