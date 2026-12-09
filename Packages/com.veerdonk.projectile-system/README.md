@@ -60,7 +60,7 @@ Copy `Packages/com.veerdonk.projectile-system/` into the other project’s `Pack
 
 ### This repository
 
-The package is already embedded. Open the project in Unity 6 LTS. Import sample **Projectile Yard** (or run **Projectile Lab > Rebuild**) and open `Scenes/Yard.unity`.
+The package is already embedded. Open the project in Unity 6 LTS. Import sample **Projectile Yard** and open `Scenes/Yard.unity`. Do not run **Projectile Lab > Rebuild** for this: it writes `Assets/Samples/<version>/` and copies the scene back over `Samples~/Yard/Scenes/Yard.unity`, which overwrites the yard scene and swaps recipe guids.
 
 ## Basic use
 
@@ -135,4 +135,4 @@ Pass a new `recipeId` on every `Compose`. Spawning the same id again replaces th
 
 Package Manager → **com.veerdonk.projectile-system** → Samples → **Projectile Yard** → Import. Open `Scenes/Yard.unity` and enter Play Mode. The turret calls `Spawn` / `Tick`. Dummy HP listens to `Hit`. That code is not in the Runtime assembly; it compiles only after Import.
 
-In this repository, **Projectile Lab > Rebuild** writes the same scene into `Samples~/Yard` and the gitignored import under `Assets/Samples/`. The sample assembly references Input System and uGUI, which are host-project packages, not dependencies of this package.
+In this repository, **Projectile Lab > Rebuild** writes the same scene into `Samples~/Yard` and the gitignored import under `Assets/Samples/`; that overwrites the yard scene and swaps recipe guids, so it is not the way to get the yard. The sample assembly references Input System and uGUI, which are host-project packages, not dependencies of this package.

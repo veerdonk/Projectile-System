@@ -152,6 +152,7 @@ struct SpawnRequest
     IReadOnlyList<Collider> IgnoreColliders; // ADR-041. Copied at Spawn; skipped for the whole shot life. Null/empty = none.
     bool IgnoreTargetSet; // ADR-046. When true, Direct skips IgnoreTarget until clear; Homing never locks it.
     TargetId IgnoreTarget; // The shooter's published hit target.
+    ShieldResponse ShieldResponse; // ADR-061. Break (default) or Bounce when the shot crosses a shield sphere inward. Copied by package-made spawns.
 }
 
 struct ProjectileId { /* opaque handle */ }
@@ -341,15 +342,15 @@ Packages/com.veerdonk.projectile-system/
   Runtime/     façade, recipes, modifiers, pooling, PhysX query  (asmdef `Veerdonk.ProjectileSystem`)
   Runtime/Ecs/ internal components, RecipeStore, systems
   Editor/      RecipeAsset inspector (ADR-023); ModifierKit inspector (ADR-032); MultiplyPatternAsset grid (ADR-038)
-  Tests/Runtime
-  Tests/Editor
-  Samples~/Yard/   UPM sample (ADR-029): turret yard, presets, dummy HP. Hidden until Import
-Assets/        host project only after 24 (imported sample copy is gitignored)
+  Tests/Runtime    Play Mode tests (asmdef `Veerdonk.ProjectileSystem.Tests`)
+  Tests/Editor     Edit Mode tests (asmdef `Veerdonk.ProjectileSystem.Editor.Tests`)
+  Samples~/Yard/   UPM sample (ADR-029): turret yard, presets, dummy HP, and its Edit Mode tests under `Editor/`. Hidden until Import
+Assets/        host project only (settings and input actions; the imported sample copy is gitignored)
 docs/          this spec
-AGENTS.md      pairing protocol (repo root)
+AGENTS.md      change request workflow (repo root)
 ```
 
-Package id `com.veerdonk.projectile-system`, namespace `Veerdonk.ProjectileSystem` (ADR-025). Public API through 0.1.9 includes Protection, the view factories, GroundField, `RecipeAsset`, `ModifierKit`, `Recipe.Clone` / `Append` / `Compose` (ADR-032), the needed-arc `BallisticAim` signature, `SetHitTarget` / `RemoveHitTarget` (ADR-030, ADR-031), `SpawnRequest.HomingAcquirePoint` / `ClosestToPointAcquisition` (ADR-033), indexed catalogs (ADR-034), `SpawnRequest.IgnoreCollider` (ADR-037), `Delivery` Straight / Arc / Hitscan / Beam with `BeamPulseSeconds` and `Despawn` (ADR-035, ADR-036), and the Recipe / Modifier Kit `IMultiplyPattern` type catalog (0.1.9). Phase 33 (0.1.10) adds `MultiplyPatternAsset`, `GridMultiplyPattern`, and `IMultiplyPattern.GetDirection` / `ResolveCount` (ADR-038). Phase 37 (0.2.3) adds `SpawnRequest.IgnoreColliders` (ADR-041). Phase 40 (0.2.6) adds `Recipe.MaxRange` (ADR-043) and the four-argument `AimBeam` that sets a live Beam's homing lock (ADR-044). Phase 41 (0.2.7) adds the upright capsule `SetHitTarget` overload with a homing point (ADR-045). Phase 42 (0.2.8) adds `SpawnRequest.IgnoreTargetSet` / `IgnoreTarget` and `ModifierContext.ShooterTarget` (ADR-046), and authorable-only inspector popups (ADR-047). Phase 43 (0.2.9) adds `IProjectileWorld.PredictPath` with `PathPrediction` and `PathHit` (ADR-048). Phase 44 (0.2.10) removes the upper clamp on critical chance (ADR-049). Phase 45 (0.2.11) serializes `Multicast.Pattern` and `RandomConePattern`'s half-angle and adds `GridMulticastPattern` (ADR-050). Phase 47 (0.2.12) adds `Homing.AcquireHalfAngleDegrees` and the last-hit fallback (ADR-052). Phase 48 (0.2.12) adds `MultiplyDirection`, `Multiply.Direction`, and `Multiply.LockRange` (ADR-053). Phase 52 (0.2.15) adds `IGroundFieldSurface`, `IProjectileWorld.GroundFieldSurface`, `GroundField.HeightMargin`, and the ground normal on the field events (ADR-058). Phase 53 (0.2.16) adds `IGroundFieldAreaSurface` (ADR-059). Phase 55 (0.2.19) adds shield spheres: `AddShieldSphere` / `RemoveShieldSphere`, `SpawnRequest.ShieldResponse`, `ShieldBlocked` with `ShieldBlockInfo`, and `ExpireReason.Blocked` (ADR-061). Phase 56 (0.2.20) adds `GroundFieldShape` and `GroundField.Shape` / `Length` / `Width` / `AngleDegrees`, with the shape on `GroundFieldInfo` and `GroundFieldPulseInfo` (ADR-062). Phase 59 (0.2.22) adds `IProjectileWorld.HitLayers` (ADR-065).
+Package id `com.veerdonk.projectile-system`, namespace `Veerdonk.ProjectileSystem` (ADR-025). Versions and the API each one added are listed in the package [CHANGELOG.md](../Packages/com.veerdonk.projectile-system/CHANGELOG.md), not here.
 
 New Runtime folders (for example `Runtime/Modifiers/`) need an ADR if they are a new pattern; adding files under an existing agreed folder does not.
 
@@ -373,6 +374,8 @@ New Runtime folders (for example `Runtime/Modifiers/`) need an ADR if they are a
 
 ## Tests
 
-- Edit Mode tests for simulation, modifiers, despawn rules, `RecipeAsset.ToRecipe`, and stage catalogs (no scene)
-- Play Mode tests only for pooling against Unity objects and physics queries
+- Edit Mode tests (`Tests/Editor`) for simulation, modifiers, despawn rules, published hit volumes, events, `RecipeAsset.ToRecipe`, and stage catalogs (no scene). They hit through a scripted query or published volumes, not PhysX
+- Play Mode tests (`Tests/Runtime`) only for pooling and views against Unity objects and for PhysX queries
+- The sample's own Edit Mode tests live in `Samples~/Yard/Editor`
+- The test classes are the inventory; no document lists them
 - “Looks right in the Editor” is not acceptance for simulation. Inspector Add-menu filtering is proven by catalog tests plus a human check (ADR-023)

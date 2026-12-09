@@ -1,11 +1,11 @@
 # Sandbox
 
-The sandbox is the lab for proving a phase. It lives in the package sample `Packages/com.veerdonk.projectile-system/Samples~/Yard/` (ADR-029). Import **Projectile Yard** from Package Manager, or run **Projectile Lab > Rebuild**, which copies the yard into gitignored `Assets/Samples/`. Dummy HP, camera, and input stay out of Runtime.
+The sandbox is the lab for proving a change in Play Mode. It lives in the package sample `Packages/com.veerdonk.projectile-system/Samples~/Yard/` (ADR-029). Import **Projectile Yard** from Package Manager, which copies the yard into gitignored `Assets/Samples/`. Do not run **Projectile Lab > Rebuild** to get or refresh the yard: it writes `Assets/Samples/<version>/` and copies the scene back over `Samples~/Yard/Scenes/Yard.unity`, which overwrites the yard scene and swaps recipe guids. Dummy HP, camera, and input stay out of Runtime.
 
 ## Current project
 
 - Editor: Unity 6 LTS `6000.6.0f1`
-- Play Mode scene: imported `Yard.unity` at `Assets/Samples/com.veerdonk.projectile-system/<version>/Projectile Yard/Scenes/Yard.unity`. Package Manager names that folder from the sample display name. Rebuild writes the scene there and back to `Samples~/Yard/Scenes/Yard.unity`
+- Play Mode scene: imported `Yard.unity` at `Assets/Samples/com.veerdonk.projectile-system/<version>/Projectile Yard/Scenes/Yard.unity`. Package Manager names that folder from the sample display name. Rebuild writes the scene there and back to `Samples~/Yard/Scenes/Yard.unity`, which is why it is not run (above)
 - Package: `Packages/com.veerdonk.projectile-system` (`Veerdonk.ProjectileSystem`). Sample scripts are `Veerdonk.ProjectileSystem.Samples`
 
 ## Sample layout (phase 21 / 21.b / 22)
@@ -21,11 +21,11 @@ The sandbox is the lab for proving a phase. It lives in the package sample `Pack
 - Colored dummy cubes and status flash. Tiny HUD: active count, pool available, DummyTarget HP/status
 - Yard still has a pierce line of dummies, a bounce wall, DummyBounce off-lane, splash dummy, muzzle dummy, Basic dummy, Strong shield, and a second wall
 
-If the yard is missing in Edit Mode, use **Projectile Lab > Rebuild**. Agents should drive the Editor through [MCP.md](MCP.md) rather than editing the scene YAML by hand.
+If the yard is missing in Edit Mode, import the sample again from Package Manager (not Rebuild, above). Agents should drive the Editor through [MCP.md](MCP.md) rather than editing the scene YAML by hand.
 
-## How to prove a phase
+## How to prove a change
 
-Always: enter Play Mode from the imported `Yard.unity`, fire once, confirm the phase’s scenario in [REQUIREMENTS.md](REQUIREMENTS.md), then exit Play Mode.
+Always: enter Play Mode from the imported `Yard.unity`, fire once, confirm the scenario in [REQUIREMENTS.md](REQUIREMENTS.md), then exit Play Mode. The rows below are the proofs of the phases in [PHASES.md](PHASES.md); a change request that needs a Play Mode proof adds its row here.
 
 | Phase | What to fire | What you should see |
 | --- | --- | --- |
@@ -74,11 +74,10 @@ Always: enter Play Mode from the imported `Yard.unity`, fire once, confirm the p
 | 31 | **Hitscan** | No flying mesh; DummyTarget takes a Direct hit when you fire. Pierce Hitscan through the dummy line uses n+1 |
 | 32 | **Laser** | Hold Fire — red cylinder segments, DummyTarget ticks each pulse. Release — beam gone. Hold past lifetime — beam ends anyway |
 | 33 | **Multiply on hit (Grid)** | Children leave the hit on cells 1 (center), 2 (right), 3 (above), Spacing 2 m, fanned by Spread 20°. **Multiply on hit (Square)** still uses meters and parent forward |
-| 34 | Hitscan / Laser debug overlay | Play Mode overlay draws the Hitscan polyline and Beam segments |
 
 AreaEffect, GroundField, Recipe gravity, barrel pitch, needed-arc `BallisticAim` (Cannonball), Hitscan, and Laser are sample presets.
 
-Open the imported `Yard.unity` before Play Mode. `Assets/Samples/` is gitignored; Import or Rebuild creates it.
+Open the imported `Yard.unity` before Play Mode. `Assets/Samples/` is gitignored; Import creates it.
 
 If a proof needs a new yard object (second dummy, wall), add it in the **sample**, not in Runtime.
 

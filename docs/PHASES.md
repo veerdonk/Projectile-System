@@ -1,16 +1,8 @@
 # Phases
 
-Agents build the **initial version** through these phases. After each phase: stop, human Play Mode check, code review, refine. Do not start the next phase in the same session unless the human says so.
+**History, frozen.** The initial version was built through phases 0 to 62, one per session. That protocol ended with phase 62: work now arrives as change requests, one per branch ([AGENTS.md](../AGENTS.md), Change request workflow). Do not add a phase here and do not treat a "Stop" or "In scope" line below as an instruction. What a version added is in the package [CHANGELOG.md](../Packages/com.veerdonk.projectile-system/CHANGELOG.md); why, in [DECISIONS.md](DECISIONS.md); which tests exist, in the test classes a phase names. The only part still maintained is [Later (not scheduled)](#later-not-scheduled) at the end.
 
 Composition, API, and invariants: [ARCHITECTURE.md](ARCHITECTURE.md). Scenarios: [REQUIREMENTS.md](REQUIREMENTS.md). How to play the lab: [SANDBOX.md](SANDBOX.md).
-
-## Rules
-
-- Implement **exactly one phase** per session
-- Do not add types, modifiers, or folders that the phase does not name
-- Plan mode first if the phase needs new public types; match the API sketch
-- Prefer Edit Mode tests; Play Mode only for pool + physics
-- After the human refines, the next phase starts from that code — no parallel redesign
 
 ## Phase 0 — Lab shell
 
@@ -719,7 +711,7 @@ A spawn can name the collider that fired. Direct overlap and sweep skip it until
 - Edit Mode tests: Arc with aim point meets a reachable dummy (same idea as phase 16); unreachable Arc does not spawn; Straight with `Gravity > 0` stays level; Hitscan vs a published sphere (no collider) raises Target `Hit`; Pierce(2) through two published volumes then dies on the third; World wall ends Hitscan even with Pierce remaining; Bounce(1) reflects Hitscan off World; Homing kinks Hitscan after a pierce toward a second published volume (bend ≤ `n` degrees); Hitscan miss (empty catalog, no wall) expires with no `Hit`; Strong published volume eats Hitscan with no `Hit`. Existing Straight / collider tests stay green
 - Docs: [ARCHITECTURE.md](ARCHITECTURE.md) `Delivery` / Arc Spawn / Hitscan, [REQUIREMENTS.md](REQUIREMENTS.md), [SANDBOX.md](SANDBOX.md), [ECS.md](ECS.md), package `AGENTS.md` / `README.md` / `Documentation/index.md`, `CHANGELOG` **0.1.7**, XML on `Delivery`. Bump `package.json` to **0.1.7**. Do not create a git tag in the phase session
 
-**Out of scope:** `Delivery.Beam`, hold-to-fire, `Despawn`, `BeamPulseSeconds` (**phase 32**); Play Mode debug lines (**phase 34**); gizmos; `Recipe.Range`; putting input on `IProjectileWorld`; applying HP; Unity Physics; Entities Graphics
+**Out of scope:** `Delivery.Beam`, hold-to-fire, `Despawn`, `BeamPulseSeconds` (**phase 32**); Play Mode debug lines (Later); gizmos; `Recipe.Range`; putting input on `IProjectileWorld`; applying HP; Unity Physics; Entities Graphics
 
 **Proof:** Edit Mode Arc / Hitscan tests above. Play Mode Cannonball still hits DummyTarget with the barrel lofted; Spawn is what solved. Hitscan preset fires along the barrel and hits DummyTarget with no flying mesh.
 
@@ -740,7 +732,7 @@ A Beam is a live Recipe instance that pulses a Homing-kinked polyline until `Lif
 - Edit Mode tests: Beam pulse hits a published volume as Direct `Hit`; Pierce(2) on one pulse passes two published volumes and the third contact ends that pulse, instance still live for the next pulse; next pulse can hit again; World clips a pulse; `LifetimeSeconds` expires a Beam with no `Despawn`; `Despawn` raises `Expired` and `OnExpire`; ApplyStatus on a pulsed Target; Strong published eats a pulse with no `Hit`. Existing Hitscan / Arc tests stay green
 - Docs: sketch, `Despawn`, [SANDBOX.md](SANDBOX.md) hold-to-fire, package `AGENTS.md` / `README.md` / `Documentation/index.md`, `CHANGELOG` **0.1.8**, XML. Bump `package.json` to **0.1.8**. Do not create a git tag in the phase session
 
-**Out of scope:** Play Mode debug overlay (**phase 34**); gizmos in this phase; WASD; orbit camera; save-to-asset; putting input on `IProjectileWorld`; applying HP; Unity Physics; Entities Graphics
+**Out of scope:** Play Mode debug overlay (Later); gizmos in this phase; WASD; orbit camera; save-to-asset; putting input on `IProjectileWorld`; applying HP; Unity Physics; Entities Graphics
 
 **Proof:** Edit Mode pulse / Pierce-per-pulse / Despawn tests above. Play Mode Laser: hold — red cylinder segments, DummyTarget ticks each pulse; release — beam gone; keep holding past `LifetimeSeconds` — beam ends anyway.
 
@@ -762,11 +754,9 @@ A ScriptableObject grid authors Multiply pip order. `Spacing` is how far apart c
 - Edit Mode tests: 3×3 with cells 1 (center), 2 (right of center), 3 (above center) — `Multiply(2)` uses only 1 and 2; `Multiply(5)` still only the numbered count (3); Spacing 2 places adjacent pips 2 m apart; Spread 20 aims the farthest numbered cell 20° off forward; Spread 0 is parallel; Spacing 0 stacks; right-click compact; grow 3→4 keeps existing numbers; shrink 3→2 drops off-grid numbers and compact; empty grid spawns 0; Square / Circle tests stay green (Spread still meters, still parent forward)
 - Docs: [ARCHITECTURE.md](ARCHITECTURE.md) `IMultiplyPattern`, [REQUIREMENTS.md](REQUIREMENTS.md), [SANDBOX.md](SANDBOX.md), [ECS.md](ECS.md), package `AGENTS.md` / `README.md` / `Documentation/index.md`, `CHANGELOG` **0.1.10**, XML. Bump `package.json` to **0.1.10**. Do not create a git tag in the phase session
 
-**Out of scope:** Play Mode debug overlay (**phase 34**); Play Mode grid editing; line / arc / cross / triangle procedural patterns; aiming Square / Circle / RandomCircle; changing Multicast; putting input on `IProjectileWorld`; applying HP; Unity Physics; Entities Graphics
+**Out of scope:** Play Mode debug overlay (Later); Play Mode grid editing; line / arc / cross / triangle procedural patterns; aiming Square / Circle / RandomCircle; changing Multicast; putting input on `IProjectileWorld`; applying HP; Unity Physics; Entities Graphics
 
 **Proof:** Edit Mode grid / cone / compact tests above. Play Mode: pick the sample grid preset, fire — children spawn on the numbered cells and fan by Spread; Square preset still looks like today.
-
-**Stop.** Play Mode debug tooling is **phase 34**. Do not start it in the same session.
 
 ## Phase 33b — Shot lifecycle events
 
@@ -779,27 +769,9 @@ Presentation hooks for a shot's life (Trello "Shot lifecycle events for presenta
 - `HomingLocked` (`HomingLockInfo`): assigned at spawn, acquired, re-acquired; not while kept
 - Edit Mode `LifecycleEventTests`; docs; `CHANGELOG` and `package.json` **0.1.12**. No git tag in the phase session
 
-**Out of scope:** ground field and area-effect events (separate card); changing any existing event or behavior; a second façade; the debug overlay (phase 34)
+**Out of scope:** ground field and area-effect events (separate card); changing any existing event or behavior; a second façade; the debug overlay (Later)
 
 **Proof:** Edit Mode tests: Spawned (game, Multiply child, Multicast extra, Hitscan order, unreachable Arc), every `ExpireReason`, Pierced / Bounced / Ended / Continued, HomingLocked assigned / acquired / re-acquire / not repeated.
-
-**Stop.** Play Mode debug tooling is **phase 34**.
-
-## Phase 34 — Play Mode debug tooling
-
-Bare phase. Hitscan has no mesh; Beam segments are easy to miss. Add Play Mode debug drawing and refine it after the human sees it. Do not invent a second façade. Depends on phase 32.
-
-**In scope**
-
-- Play Mode debug overlay for instant deliveries: Hitscan polyline (the query has no view), live Beam segments, and published hit volumes if that helps the yard
-- Start **sample-side** (`Samples~/Yard`). Do not add Runtime types unless review asks. Toggle or always-on in Play Mode is fine for the first cut; refine colors, thickness, and what is drawn after review
-- Docs: [SANDBOX.md](SANDBOX.md) how to see it. No `package.json` bump if nothing ships in Runtime
-
-**Out of scope:** new deliveries; hold-to-fire (phase 32); authored Multiply grids (phase 33); WASD; orbit camera; Unity Physics; Entities Graphics; a second world / debug façade
-
-**Proof:** Play Mode Hitscan — a debug line shows the query through the dummy line. Laser — pulse segments are obvious with the overlay on.
-
-**Stop.**
 
 ## Phase 35 — Ground field and area burst events
 
@@ -810,13 +782,13 @@ Fields and `AreaEffect` bursts report to the game so it can play effects. ADR-04
 - `GroundFieldId`; events `GroundFieldPlanted`, `GroundFieldPulsed`, `GroundFieldEnded`, `AreaBurst` on `IProjectileWorld`. Pulsed is raised after that pulse's Area Hits, including empty pulses and the immediate pulse in `Plant`. Ended carries `Expired` or `Disposed`. AreaBurst is raised before its Area Hits; occupancy only when first made
 - Edit Mode tests in `FieldAreaEventTests`. Docs, CHANGELOG **0.2.0**, `package.json` bump. No git tag in the phase session
 
-**Out of scope:** view fade or pooling changes; Sandbox consumers; the debug overlay (phase 34)
+**Out of scope:** view fade or pooling changes; Sandbox consumers; the debug overlay (Later)
 
 **Stop.**
 
 ## Phase 36 — Hit query on concave mesh and terrain colliders
 
-`Collider.ClosestPoint` does not support a non-convex `MeshCollider` or a `TerrainCollider`: it logs a warning and returns the input point. `PhysicsHitQuery` calls it on every Direct hit, so a shot that lands on concave ground warns twice per hit and builds wrong values. Game CR (Trello card #42). Runs before phase 34. No ADR; `CHANGELOG` only.
+`Collider.ClosestPoint` does not support a non-convex `MeshCollider` or a `TerrainCollider`: it logs a warning and returns the input point. `PhysicsHitQuery` calls it on every Direct hit, so a shot that lands on concave ground warns twice per hit and builds wrong values. Game CR (Trello card #42). No ADR; `CHANGELOG` only.
 
 **In scope**
 
@@ -835,11 +807,9 @@ Fields and `AreaEffect` bursts report to the game so it can play effects. ADR-04
 
 **Proof:** Play Mode tests above. Greybox (game repo, before card #41): firing at a concave `Ground` logs nothing.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 37 — Spawn ignores a set of colliders
 
-A shot can skip a small set of colliders (the wizard and the pet) for its whole life. Game CR (Trello card #66). Runs before phase 34. ADR-041.
+A shot can skip a small set of colliders (the wizard and the pet) for its whole life. Game CR (Trello card #66). ADR-041.
 
 **In scope**
 
@@ -854,11 +824,9 @@ A shot can skip a small set of colliders (the wizard and the pet) for its whole 
 
 **Proof:** Play Mode tests above. Greybox (game repo): the wizard's shot passes the fox and hits the enemy behind it.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 38 — Hit query buffers grow when full
 
-`PhysicsHitQuery` NonAlloc buffers (16 colliders; 64 for the skin check) can fill in clutter. Unity then returns an unsorted subset, so the real target can drop out and the shot misses. Ignored colliders still take slots. Found in the phase 37 review; the bug is older. Runs before phase 34. No ADR: internal behaviour, no API change.
+`PhysicsHitQuery` NonAlloc buffers (16 colliders; 64 for the skin check) can fill in clutter. Unity then returns an unsorted subset, so the real target can drop out and the shot misses. Ignored colliders still take slots. Found in the phase 37 review; the bug is older. No ADR: internal behaviour, no API change.
 
 **In scope**
 
@@ -871,11 +839,9 @@ A shot can skip a small set of colliders (the wizard and the pet) for its whole 
 
 **Proof:** Play Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 39 — OpenUPM distribution
 
-Users get Package Manager update checks by installing from the OpenUPM scoped registry instead of a Git URL. Runs before phase 34. ADR-042.
+Users get Package Manager update checks by installing from the OpenUPM scoped registry instead of a Git URL. ADR-042.
 
 **In scope**
 
@@ -888,11 +854,9 @@ Users get Package Manager update checks by installing from the OpenUPM scoped re
 
 **Proof:** After the OpenUPM listing is live, a clean Unity 6 project with the scoped registry lists the package under **My Registries** and offers `0.2.5`.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 40 — Beam max range and live homing target
 
-Two change requests from the WizardGame board: a Beam / Hitscan length cap (card #208) and a game-set homing target on a live Beam (card #210). Runs before phase 34. ADR-043, ADR-044. One version.
+Two change requests from the WizardGame board: a Beam / Hitscan length cap (card #208) and a game-set homing target on a live Beam (card #210). ADR-043, ADR-044. One version.
 
 **In scope**
 
@@ -920,11 +884,9 @@ Two change requests from the WizardGame board: a Beam / Hitscan length cap (card
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 41 — Upright capsule hit target
 
-Change request from the WizardGame board: a published hit target that covers a tall upright model, with a homing point the game sets (card #239, game-side card #238). Runs before phase 34. ADR-045. One version.
+Change request from the WizardGame board: a published hit target that covers a tall upright model, with a homing point the game sets (card #239, game-side card #238). ADR-045. One version.
 
 **In scope**
 
@@ -946,11 +908,9 @@ Change request from the WizardGame board: a published hit target that covers a t
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 42 — Shooter hit-target skip and authorable status popup
 
-Two change requests from the WizardGame board: a spawn that skips the shooter's own published hit target (card #240) and a status popup that lists only authorable statuses (card #237). Runs before phase 34. ADR-046, ADR-047. One version.
+Two change requests from the WizardGame board: a spawn that skips the shooter's own published hit target (card #240) and a status popup that lists only authorable statuses (card #237). ADR-046, ADR-047. One version.
 
 **In scope**
 
@@ -973,11 +933,9 @@ Two change requests from the WizardGame board: a spawn that skips the shooter's 
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 43 — Predict a Straight or Arc path
 
-Change request from the WizardGame board: the game asks where an Arc shot would fly and what it would hit first, without spawning it, to draw a charge preview (card #245, blocks game card #244). Runs before phase 34. ADR-048. One version.
+Change request from the WizardGame board: the game asks where an Arc shot would fly and what it would hit first, without spawning it, to draw a charge preview (card #245, blocks game card #244). ADR-048. One version.
 
 **In scope**
 
@@ -994,29 +952,25 @@ Change request from the WizardGame board: the game asks where an Arc shot would 
 
 **Proof:** Edit and Play Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 44 — Critical chance above 100%
 
-Change request from the WizardGame board: the game needs a critical chance above 1 to roll a double crit (card #306, for game card #300). Runs before phase 34. ADR-049. One version.
+Change request from the WizardGame board: the game needs a critical chance above 1 to roll a double crit (card #306, for game card #300). ADR-049. One version.
 
 **In scope**
 
 - `Critical(n)` multiplies the instance chance by `n` with no upper clamp; a result below 0 becomes 0; `n <= 0` is a no-op
 - `HitInfo.CriticalChance` on Direct, Area, and occupancy hits carries the unclamped value. `GroundField` hits stay 0
 - XML on `Critical`, `Recipe.CriticalChance`, `ModifierContext.CriticalChance`, and `HitInfo.CriticalChance` names the range "0 or more; above 1 is allowed"
-- Edit Mode tests (`CombatScaleTests`): `Critical(2)` on 0.75 gives 1.5 on the instance and the `HitInfo`; `Critical(64)` on 0.025 gives 1.6; `Critical(0)` and `Critical(-2)` leave 1.5 as it was; `Critical(2)` on -0.5 gives 0; (`AreaEffectTests`) an OnHit `AreaEffect` after `Critical(2)` on 0.75 carries 1.5 on the Direct and Area hits. The phase 10 clamp test is replaced. Existing tests stay green
+- Edit Mode tests (`CombatScaleTests`)
 - Docs: ADR-049, glossary and modifier line in [REQUIREMENTS.md](REQUIREMENTS.md), API sketch and public API line in [ARCHITECTURE.md](ARCHITECTURE.md), [ECS.md](ECS.md) row. `CHANGELOG` **0.2.10**. Bump `package.json` to **0.2.10**. No git tag in the phase session
 
 **Out of scope:** rolling a crit; clamping the Recipe's authored chance; the game's double crit (card #300); yard sample changes; Unity Physics; Entities Graphics
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 45 — Multicast patterns from the pattern designer
 
-Change request veerdonk/Projectile-System#78 from the game board (veerdonk/UntitledTowerGame#506, for the effect items card #509). Runs before phase 34. ADR-050. One version.
+Change request veerdonk/Projectile-System#78 from the game board (veerdonk/UntitledTowerGame#506, for the effect items card #509). ADR-050. One version.
 
 **In scope**
 
@@ -1025,36 +979,32 @@ Change request veerdonk/Projectile-System#78 from the game board (veerdonk/Untit
 - `GridMulticastPattern`: copy of a `GridMultiplyPattern` plus `Spread` degrees. Slot `i` aims at cell `i + 1`; slots past the numbered cells fly straight; `Spread <= 0` is parallel. `Clone`, `HasSameLayout` (ignores Spread)
 - `RecipeAsset.ToRecipe` and `ModifierKit.ApplyTo` copy the Multicast pattern
 - Recipe and Modifier Kit inspectors: Multicast Pattern dropdown (Random Cone, then each `MultiplyPatternAsset`), with the half-angle or Spread field under it
-- Edit Mode tests (`MulticastPatternTests`): three-cell grid aims all three shots, the original included; shots past the cells fly straight; Spread 0 is parallel; no pattern keeps the 15° cone (also after a null serialized value); JSON round trip keeps an authored grid and a 40° cone; `ToRecipe` and kits copy without aliasing; an authored 40° cone is used and 0° is straight; dropdown option order, matching, copy, and Spread kept on a grid swap. Existing tests stay green
+- Edit Mode tests (`MulticastPatternTests`)
 - Docs: ADR-050, glossary line and scenario in [REQUIREMENTS.md](REQUIREMENTS.md), API sketch and public API line in [ARCHITECTURE.md](ARCHITECTURE.md), [ECS.md](ECS.md) row, package `Documentation/index.md`. `CHANGELOG` **0.2.11**. Bump `package.json` to **0.2.11**. No git tag in the phase session
 
 **Out of scope:** shots spaced over time; offsetting Multicast spawn positions by the grid; `Spread(n)` scaling a Multicast grid; Multiply's pattern; the game's effect items and stacking (#509, REQ-024 there); yard sample changes; Unity Physics; Entities Graphics
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 46 — AreaEffect on OnExpire
 
-Change request veerdonk/Projectile-System#79 from the game board (veerdonk/UntitledTowerGame#517, for the effect items card #509). Runs before phase 34. ADR-051. Same version as phase 45.
+Change request veerdonk/Projectile-System#79 from the game board (veerdonk/UntitledTowerGame#517, for the effect items card #509). ADR-051. Same version as phase 45.
 
 **In scope**
 
 - `AreaEffect` allowed on `OnExpire`: overlap at the instance position, Area hits with its damage and status, one `AreaBurst` with `Stage = OnExpire` before them
 - Runs on Lifetime, HitscanEnd, and `Despawn`; nothing when the shot ends on a hit; Strong still skips OnExpire. `Occupancy`, `IncludeDirectHit`, `IncludeDirectStatus` ignored there
 - A `Despawn` of the same instance during its own OnExpire is a no-op
-- Edit Mode tests (`AreaEffectOnExpireTests`): `Append` to OnExpire; lifetime burst hits the Target inside the radius at the expire position, not the one outside, order burst / Area hit / Expired; burst over no Target; a Target- or World-hit-ended shot and a Strong absorb raise no burst; a pierced shot still bursts at lifetime; status per Target; occupancy ignored; Hitscan end and `Despawn` burst at the expire position (a straight Hitscan's is its muzzle); a handler that despawns the shot during its burst expires it once. Existing tests stay green
+- Edit Mode tests (`AreaEffectOnExpireTests`)
 - Docs: ADR-051, [REQUIREMENTS.md](REQUIREMENTS.md) AreaEffect line and scenario, [ARCHITECTURE.md](ARCHITECTURE.md) stage table and area paragraph, [ECS.md](ECS.md), package `Documentation/index.md`. `CHANGELOG` **0.2.11** (no bump; phase 45 and 46 ship as one version)
 
 **Out of scope:** a burst after a delay; a burst after a hit; other modifiers' stages; the game's effect items (#509); yard sample changes
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 47 — Homing acquire cone and fallback re-lock
 
-Change request veerdonk/Projectile-System#83 from the game board (veerdonk/UntitledTowerGame#561). Runs before phase 34. ADR-052. Ships in **0.2.12** with phase 48.
+Change request veerdonk/Projectile-System#83 from the game board (veerdonk/UntitledTowerGame#561). ADR-052. Ships in **0.2.12** with phase 48.
 
 **In scope**
 
@@ -1062,7 +1012,7 @@ Change request veerdonk/Projectile-System#83 from the game board (veerdonk/Untit
 - `ClosestInTravelDirectionAcquisition` takes a candidate when the angle between travel and the offset to it is less than the half-angle: 90 is exactly today's `dot > 0`, 180 takes every candidate, 0 takes none. Nearest still wins. It reads the half-angle of the `Homing` that calls it, so the cone covers every self-acquire through `Acquisition` (no spawn lock, no aim point, every re-acquire) on Straight, Arc, Hitscan, and Beam. `ClosestToPointAcquisition` (first lock with an aim point) and a kept lock are unchanged
 - Fallback: a Target hit still ignores that target fully while it is ahead of travel. Once it is behind, it becomes the instance's fallback for the rest of its life instead of being cleared: the default acquisition skips it while any other candidate is in the cone and locks it only when it is the only one. A later Target hit replaces it. A Beam clears it at the start of every pulse, as it clears the ignored target today
 - Multiply children spawned by a Target hit start with that target as their fallback
-- Edit Mode tests (`HomingAcquireConeTests`): half-angle 180 locks the only Target behind travel and turns back, 90 does not lock it; a Target 60° off travel locks at 90 and not at 45; `RecipeAsset.ToRecipe` keeps the half-angle (and a missing serialized value is 90); after a Target hit at 180 a second Target in the cone is locked, and with no second Target the first is locked again once behind; a Multiply child at 180 locks another Target before its parent's hit Target, and the parent's only when no other is in the cone. Existing tests stay green
+- Edit Mode tests (`HomingAcquireConeTests`)
 - Docs: ADR-052, [REQUIREMENTS.md](REQUIREMENTS.md) Homing line, [ARCHITECTURE.md](ARCHITECTURE.md) public API line, [ECS.md](ECS.md) row, package `Documentation/index.md`. `CHANGELOG` **0.2.12** (Unreleased). No version bump and no git tag in the phase session
 
 **Out of scope:** a cone on `ClosestToPointAcquisition` or on a kept lock; the cone and fallback on a custom `IHomingAcquisition` (it sees the fallback as an ordinary candidate, as it saw a passed target before); a list of ignored targets; the Beam set lock (`AimBeam` with a target); events; yard sample changes
@@ -1073,25 +1023,23 @@ Change request veerdonk/Projectile-System#83 from the game board (veerdonk/Untit
 
 ## Phase 48 — Multiply child direction and one lock per child
 
-Change request veerdonk/Projectile-System#84 from the game board (veerdonk/UntitledTowerGame#561). Runs before phase 34. ADR-053. Same version as phase 47.
+Change request veerdonk/Projectile-System#84 from the game board (veerdonk/UntitledTowerGame#561). ADR-053. Same version as phase 47.
 
 **In scope**
 
 - `MultiplyDirection { Surface, Up }` and serialized `Multiply.direction` (default `Surface`, today's rule) with a property and a constructor overload `Multiply(count, child, spread, pattern, direction, lockRange = 0)`. `Up` sends every child along world up on a hit, past a pierced target, on OnExpire, and on OnInterval. The pattern is laid out around world up: its offsets come from the pattern with forward = up, then turn about up so the pattern's top row points along the parent's travel projected on the ground (contact travel on a hit). With no horizontal travel the pattern's world-fixed basis stays (top row +Z). The off-surface offset on a hit stays along today's direction (the hit normal, or travel past a pierced target); on a hit that is not pierced, an offset pointing into the surface is first flattened onto the hit plane, so no child starts behind it
 - Serialized `Multiply.lockRange` (meters, default 0 = off) with a property. Above 0, each child gets a spawn lock (`SpawnRequest.HomingTarget`, `HomingLocked` Kind `Assigned`): candidates from both catalogs (hit-target position wins, shooter skipped) within `lockRange` of the split origin (hit point, pierce exit, or position), nearest first, ties in catalog order; child `i` takes candidate `i mod m`. The parent's hit target is left out unless it is the only candidate. No candidate leaves the children unlocked
 - Recipe inspector draws Direction and Lock Range under Multiply; the Modifier Kit inspector shows them with the other fields. `RecipeAsset` and kits copy both
-- Edit Mode tests (`MultiplyDirectionLockTests`): `Up` children fly world up on a hit, past a pierced target, and on OnExpire; `Surface` keeps today's directions; `Up` with a grid turns the top row with the parent's horizontal travel and keeps the fixed basis with none; `Up` into a wall (normal against travel) spawns every child on the normal side of the hit plane; `lockRange` 10 with three Targets and the hit Target locks the three others one each; one other Target and the hit Target lock both children on the other; only the hit Target locks it; a Target beyond `lockRange` is not assigned; `lockRange` 0 assigns nothing; three children over two candidates lock near, far, near; an equal-distance pair across the hit and homing catalogs keeps catalog order; `ToRecipe` copies both fields. Existing tests stay green
+- Edit Mode tests (`MultiplyDirectionLockTests`)
 - Docs: ADR-053, [REQUIREMENTS.md](REQUIREMENTS.md) Multiply line, [ARCHITECTURE.md](ARCHITECTURE.md) Multiply spread paragraph and public API line, [ECS.md](ECS.md) row, package `Documentation/index.md`. `CHANGELOG` **0.2.12** (Unreleased)
 
 **Out of scope:** directions other than Surface and Up; a lock range on Multicast; spreading locks by angle or HP; changing patterns' layouts under `Surface`; the game's multiply item (#561); yard sample changes
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 49 — AreaEffect radius of its own
 
-Change request veerdonk/Projectile-System#82 from the game board (veerdonk/UntitledTowerGame#509). Runs before phase 34. ADR-055. Ships in **0.2.14** with phases 50 and 51.
+Change request veerdonk/Projectile-System#82 from the game board (veerdonk/UntitledTowerGame#509). ADR-055. Ships in **0.2.14** with phases 50 and 51.
 
 **In scope**
 
@@ -1099,7 +1047,7 @@ Change request veerdonk/Projectile-System#82 from the game board (veerdonk/Untit
 - Internal `EffectRadiusScale` on the `Projectile` row and `ModifierBindState`: 1 at rent, multiplied by every `EffectRadius(n)`, not inherited by children
 - Area and occupancy `Hit`s report the overlap radius in `HitInfo.EffectRadius`
 - `RecipeAsset.CloneModifier` copies it (so `ToRecipe`, `Recipe.Clone` / `Compose`, kits); Recipe inspector and yard recipe sheet draw it
-- Edit Mode tests (`AreaEffectOwnRadiusTests`): two OnHit AreaEffects with different own radii hit different Targets; own radius 0 uses the recipe radius; an own radius bursts with recipe `EffectRadius` 0; `EffectRadius(2)` on the same list and on OnTravel doubles an own radius; OnExpire uses it; copies keep it; an old serialized AreaEffect reads 0; Area and occupancy hits report the overlap radius. Existing tests stay green
+- Edit Mode tests (`AreaEffectOwnRadiusTests`)
 - Docs: ADR-055, [REQUIREMENTS.md](REQUIREMENTS.md) AreaEffect line, [ECS.md](ECS.md) rows. `CHANGELOG` **0.2.14** (Unreleased)
 
 **Out of scope:** a GroundField scale; a radius per stage list; scaling own radii from a game-side `Recipe.EffectRadius` change; the game's effect items
@@ -1110,7 +1058,7 @@ Change request veerdonk/Projectile-System#82 from the game board (veerdonk/Untit
 
 ## Phase 50 — Homing re-acquires when its locked target is gone
 
-Change request veerdonk/Projectile-System#90 from the game board (veerdonk/UntitledTowerGame#565). Runs before phase 34. ADR-056. Same version as phase 49.
+Change request veerdonk/Projectile-System#90 from the game board (veerdonk/UntitledTowerGame#565). ADR-056. Same version as phase 49.
 
 **In scope**
 
@@ -1118,7 +1066,7 @@ Change request veerdonk/Projectile-System#90 from the game board (veerdonk/Untit
 - A published lock is kept wherever the target is; a steering failure for another reason keeps it
 - A pick in neither catalog (a custom `IHomingAcquisition`) is ignored: no lock, no event
 - The `AimBeam` set lock is held (internal `HomingLockHeld` from `BeamSetLockSet`); a Beam's spawn-assigned lock re-acquires. Hitscan has no special case
-- Edit Mode tests (`HomingReacquireTests`): a spawn-assigned hit target removed → the other Target (half-angle 180) is locked and hit with one Acquired; the same with `SetHomingCandidate` / `RemoveHomingCandidate`; no other candidate flies straight unlocked; a published lock is kept with a nearer candidate and when behind; the re-acquire ignores the aim point; an `AimBeam` set lock is kept; a Hitscan assigned to an unpublished id kinks to the candidate; a custom acquisition returning an unpublished id raises nothing. Existing tests stay green
+- Edit Mode tests (`HomingReacquireTests`)
 - Docs: ADR-056 (amends ADR-009), `IProjectileWorld.RemoveHitTarget` / `RemoveHomingCandidate`, `Homing`, `IHomingAcquisition`, package README and `Documentation/index.md`. `CHANGELOG` **0.2.14**
 
 **Out of scope:** dropping an `AimBeam` set lock; re-acquire on a steering failure other than an unpublished id; new events or serialized data
@@ -1129,7 +1077,7 @@ Change request veerdonk/Projectile-System#90 from the game board (veerdonk/Untit
 
 ## Phase 51 — Multicast spawn offsets
 
-Change request veerdonk/Projectile-System#91 from the game board (veerdonk/UntitledTowerGame#637). Runs before phase 34. ADR-057. Same version as phase 49.
+Change request veerdonk/Projectile-System#91 from the game board (veerdonk/UntitledTowerGame#637). ADR-057. Same version as phase 49.
 
 **In scope**
 
@@ -1139,18 +1087,16 @@ Change request veerdonk/Projectile-System#91 from the game board (veerdonk/Untit
 - The original's `Spawned` keeps the request position (documented)
 - Patterns lie as the shooter sees them: `Multiply` mirrors local X on travel-facing planes (OnExpire, OnInterval, past a pierce) and `GridMulticastPattern` always does; Surface hits and `Up` unchanged (user decision)
 - Arc with an aim point: offset-pattern extras solve from their lane to aim + offset with their own speed and gravity and turn by the pattern deviation; an unreachable lane falls back to the shot's loft (user decision)
-- Edit Mode tests (`MulticastOffsetTests`): three side-by-side cells at spread 0 fly three parallel lanes one spacing apart, original included; spread 20 offsets and diverges; past the cells is zero offset; a cone spawns as before; a custom pattern without offsets spawns at the shot; a non-axis shot lays lanes across travel; the moved original does not hit a Target between the muzzle and its lane; Hitscan lanes start at their offsets; pattern calls see pre-Multicast state; literal world positions; Beam pulses, `Spawned`, view, OnTravel burst, vertical forward, count below cells; Arc lanes at spread 0 / above 0 / unreachable / own speed / Homing first lock. `PatternMirrorTests`: literal world signs for Multiply OnExpire, Surface wall, and Up. Existing tests stay green (mirrored grid expectations updated)
+- Edit Mode tests (`MulticastOffsetTests`)
 - Docs: ADR-057, `IMulticastOffsetPattern`, `GridMulticastPattern`, `Multicast`, package `Documentation/index.md`. `CHANGELOG` **0.2.14**
 
 **Out of scope:** offsets in `PredictPath`; moving `Spawned` after OnSpawn; offsets for Multiply; keeping a Beam's lane after `AimBeam`; inspector changes
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 52 — Ground fields on raised and sloped ground
 
-Change request veerdonk/Projectile-System#93 from the game board (veerdonk/UntitledTowerGame#579). Runs before phase 34. ADR-058. Version **0.2.15**.
+Change request veerdonk/Projectile-System#93 from the game board (veerdonk/UntitledTowerGame#579). ADR-058. Version **0.2.15**.
 
 **In scope**
 
@@ -1158,63 +1104,55 @@ Change request veerdonk/Projectile-System#93 from the game board (veerdonk/Untit
 - `GroundField.HeightMargin` (serialized, default 0 = no height test) and a trailing `heightMargin` on the constructor and `ModifierContext.RequestGroundField`; `RecipeAsset.CloneModifier` and the inspector
 - Internal `GroundDisk` (center, normal, radius, margin) passed to `IHitQuery.OverlapDisk` and `HitTargetCatalog.AppendDisk`: the vertical line through a Target meets the plane within the radius of the center, and with a margin its foot lies within the margin of the plane along the normal. Normal up and margin 0 is the 0.2.14 XZ test
 - `GroundFieldInfo.Normal` / `HeightMargin`, `GroundFieldPulseInfo.Normal`. The package view is rotated to the normal
-- Edit Mode tests (`GroundFieldSurfaceTests`): y = 3 and 30° tilt hits capsules on the plane at the uphill and downhill edges and misses one past the edge; misses a capsule inside the XZ radius 2 m below; margin 0 does not test height; margin without a surface tests Y = 0; events report point and normal; false and null plant at Y = 0, up; normal sanitising; `Despawn` OnExpire asks the surface; margin clamp and clone. Play Mode: the same slope with capsule colliders. Existing ground field tests stay green
+- Edit Mode tests (`GroundFieldSurfaceTests`)
 
 **Out of scope:** raycasting the ground in the package; keeping airborne targets out (the game does); re-planting a live field when the ground changes; height for `AreaEffect`
 
 **Proof:** Edit Mode and Play Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 53 — Ground surface query gets the field's radius
 
-Change request veerdonk/Projectile-System#95 from the game board (veerdonk/UntitledTowerGame#728). Runs before phase 34. ADR-059. Version **0.2.16**.
+Change request veerdonk/Projectile-System#95 from the game board (veerdonk/UntitledTowerGame#728). ADR-059. Version **0.2.16**.
 
 **In scope**
 
 - `IGroundFieldAreaSurface : IGroundFieldSurface` with `TryGetGround(point, radius, out groundPoint, out groundNormal)`; `GroundFieldSet.ResolveGround` calls it with the field's radius when the surface implements it, else the point-only overload
-- Edit Mode tests (`GroundFieldSurfaceTests`): the area overload gets the radius and its point and normal (sanitized) are used, the point-only overload is not called; two fields on one shot are asked with their own radii; false and non-finite plant at Y = 0, up. Existing ground field tests stay green
+- Edit Mode tests (`GroundFieldSurfaceTests`)
 
 **Out of scope:** sampling the ground in the package; passing the radius scaled by `EffectRadius`
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 54 — Pulse minimum and non-finite area radii
 
-Follow-up to phases 52 and 53 (reviews of #96 and #97). Runs before phase 34. ADR-060. Version **0.2.18**.
+Follow-up to phases 52 and 53 (reviews of #96 and #97). ADR-060. Version **0.2.18**.
 
 **In scope**
 
 - Internal `PulseClock`: 0.01 s minimum for OnInterval and ground field pulse periods (also used by `Prewarm`); NaN never fires; shared radius check (finite, above 0) for `AreaEffect`, area / occupancy flushes, `GroundField`, `PhysicsHitQuery` overlaps, and the published-target catalog. A NaN beam period pulses every tick
-- Edit Mode tests (`PulseLimitTests`): NaN and infinite `EffectRadius` burst nothing (burst and occupancy, `AreaEffect` and raw request) while an own finite radius still bursts; ground field and Interval periods of 1e-6 run every 0.01 s; NaN Interval and NaN `ModifierContext.IntervalSeconds` never fire; prewarm uses the 0.01 s period; NaN beam period pulses once per tick
+- Edit Mode tests (`PulseLimitTests`)
 
 **Out of scope:** a minimum Beam pulse period (already capped per tick); NaN damage
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 55 — One-way shield sphere
 
-Change request veerdonk/Projectile-System#100 from the game board (veerdonk/UntitledTowerGame#718). Runs before phase 34. ADR-061. Version **0.2.19**.
+Change request veerdonk/Projectile-System#100 from the game board (veerdonk/UntitledTowerGame#718). ADR-061. Version **0.2.19**.
 
 **In scope**
 
 - `IProjectileWorld.AddShieldSphere(center, radius)` / `RemoveShieldSphere(id)`, internal `ShieldSphereSet`; `SpawnRequest.ShieldResponse` (`Break`, `Bounce`) copied by package-made spawns; `ShieldBlocked` with `ShieldBlockInfo`; `ExpireReason.Blocked`
 - Straight and Arc: the earliest inward crossing by the shot's centre over the tick's segment (including passing through) shortens the Direct cast; a contact before it hits as usual. Break pools at the crossing without OnHit / OnExpire; Bounce reflects about the outward normal, is not a hit, spends no Bounce charge. Hitscan and Beam segments end at the crossing
-- Edit Mode tests (`ShieldSphereTests`): break on Straight and Arc with no Hit and no OnExpire burst, event order; spawned inside leaves; miss and removed sphere; pass-through in one tick; overlapping spheres; contact before the shield hits and a target behind it is not hit; bounce reflects and keeps charges; an Arc lob never enters and lands outside; Multicast extras and Multiply children inherit; a Pierce shot (Straight, Beam, Hitscan) through a Target on the surface is still blocked; a `ShieldBlocked` handler that removes the shield, despawns, and spawns does not double-expire; Homing curving in is blocked; Hitscan and Beam stop (Beam per pulse, not on `AimBeam`); invalid input
+- Edit Mode tests (`ShieldSphereTests`)
 
 **Out of scope:** shields in `PredictPath`, area or ground queries; shield lifetime in the package; a radius-based crossing; continuing the rest of the tick's travel after a bounce
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 56 — Rectangle and sector ground fields
 
-Change request veerdonk/Projectile-System#99 from the game board (UntitledTowerGame #572, REQ-057). Runs before phase 34. ADR-062. Version **0.2.20**.
+Change request veerdonk/Projectile-System#99 from the game board (UntitledTowerGame #572, REQ-057). ADR-062. Version **0.2.20**.
 
 **In scope**
 
@@ -1223,34 +1161,30 @@ Change request veerdonk/Projectile-System#99 from the game board (UntitledTowerG
 - Published volumes count their radius against the shape's edges; the physics query is the capsule around the anchor with the shape's reach, then the shape test
 - Primitive views take a box or sector mesh; factory views are placed at the anchor facing the direction; pools per shape
 - Recipe inspector and sample sheet draw the new fields
-- Edit Mode tests (`GroundFieldShapeTests`): rectangle and sector containment (narrow, wide, full turn), travel and fallback direction, events, disk unchanged, surface sampled at the middle and anchor on the plane, capsule radius at edges and corners, sector edge distance, occupancy, unusable measures. Play Mode (`GroundFieldShapePlayModeTests`): physics colliders inside each shape, primitive meshes and per-shape pooling
+- Edit Mode tests (`GroundFieldShapeTests`)
 
 **Out of scope:** a shaped `ModifierContext.RequestGroundField`; a shape-aware `IGroundFieldViewFactory`; shaped `AreaEffect`; a tighter physics query than the reach capsule
 
 **Proof:** Edit Mode and Play Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 57 — Broad phase for published hit targets
 
-Change request veerdonk/Projectile-System#103 from the game board (veerdonk/UntitledTowerGame#839). Runs before phase 34. ADR-063. Version **0.2.21**.
+Change request veerdonk/Projectile-System#103 from the game board (veerdonk/UntitledTowerGame#839). ADR-063. Version **0.2.21**.
 
 **In scope**
 
 - An internal XZ grid in `HitTargetCatalog`, kept up in `Set`, `SetCapsule`, `Remove`, and compaction; one cell per volume, oversize volumes always visited
 - Direct sweep, area sphere, and ground disk test only the volumes in the cells they reach, in list order, with the same narrow phase; linear fallback for unusable input or a walk larger than the catalog
 - `HitTargetCatalog` and `HomingCatalog` compact on adding an id when more slots are dead than live
-- Edit Mode tests (`HitTargetBroadPhaseTests`): seeded fuzz against the linear scan bit for bit (sweeps, spheres, disks, rectangles, sectors, tilted normals, margins, ignore and shooter skips, protection, removals, far and huge volumes, non-finite input); 2000 vs 100 targets with missing sweeps test about as many volumes; short and 30 m diagonal sweeps between the capsules of a dense 2000-target crowd test a handful each and miss, as the full scan does; moves across cells, remove, remove and re-set, unusable radius, compaction; 10 000 Remove + Set cycles keep both catalogs bounded. `HitTargetBroadPhaseAllocationTests`: moves across cells, grid and fallback sweeps, sphere, disk, and sector queries allocate nothing
+- Edit Mode tests (`HitTargetBroadPhaseTests`)
 
 **Out of scope:** a broad phase for colliders (PhysX does its own) or shields; a grid for homing acquisition; changing what is hit or in which order
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 58 — Per-tick hot paths
 
-Follow-up to phase 57 (veerdonk/Projectile-System#103): the remaining per-tick costs with 1000–2000 published targets that are also homing candidates and 100–300 live shots. Runs before phase 34. ADR-064. Version **0.2.21**. Behaviour is unchanged: same picks, ties, event order, RNG draws, and public API.
+Follow-up to phase 57 (veerdonk/Projectile-System#103): the remaining per-tick costs with 1000–2000 published targets that are also homing candidates and 100–300 live shots. ADR-064. Version **0.2.21**. Behaviour is unchanged: same picks, ties, event order, RNG draws, and public API.
 
 **In scope**
 
@@ -1260,79 +1194,70 @@ Follow-up to phase 57 (veerdonk/Projectile-System#103): the remaining per-tick c
 - An id → entity map in the bridge, filled where a rented entity gets its id and emptied where it returns to the pool, for `Despawn`, both `AimBeam` overloads, and the per-instance getters (`TryGetActiveAt` still walks the query)
 - The pending spawn queue drains through a head index shared with nested flushes, then clears
 - Beam views: no allocation on a polyline change (root renderers into a reused list, cached segment filter and renderer, a reused length-UV buffer); `SetPose` uses `SetPositionAndRotation`
-- Edit Mode tests (`HotPathAcquisitionTests`, `HotPathWorldTests`): acquisition and lock picks against the old full scan under catalog churn (both catalogs, either, removed and re-added, position-only moves, another or no hit catalog), equal-distance ties, ignored and fallback targets; area bursts and ground pulses with hundreds of duplicate overlaps; occupancy enter and exit order with many occupants and `OccupancyExchange` against the list scan; lookups, `Despawn`, and `AimBeam` by a stale id after pooling and re-spawn, hitscan, and despawn from `Spawned`; spawn order with spawns queued during the flush and from a `Spawned` handler; no allocation for steady-state acquisition over 2000 targets
+- Edit Mode tests (`HotPathAcquisitionTests`, `HotPathWorldTests`)
 
 **Out of scope:** acquiring once per beam pulse instead of per curve step; caching `GetComponentInParent` results or skipping the pre-cast `OverlapSphere` in `PhysicsHitQuery`; replacing the pool's `Disabled` structural change; `PredictPath` changes; a spatial index for homing acquisition; merging or re-laying beam segments
 
 **Proof:** Edit Mode and Play Mode tests (existing ones unchanged).
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 59 — Hit layer mask
 
-Change request veerdonk/Projectile-System#106 from the game board (veerdonk/UntitledTowerGame#964). Runs before phase 34. ADR-065. Version **0.2.22**.
+Change request veerdonk/Projectile-System#106 from the game board (veerdonk/UntitledTowerGame#964). ADR-065. Version **0.2.22**.
 
 **In scope**
 
 - `IProjectileWorld.HitLayers` (`LayerMask`, default every layer) on the interface and `ProjectileWorld`
 - `PhysicsHitQuery` passes it to the Direct overlap and sphere cast, the area overlap sphere, and the ground field capsule
-- Play Mode tests (`HitLayersPlayModeTests`): the default hits a collider on any layer; with a layer masked out a Straight shot, a shot spawned inside the collider, a Hitscan, a Beam, Pierce, Bounce, an area burst, a ground field pulse, and `PredictPath` skip it; a mask set while a shot flies or a field lives applies from the next query, and ends an occupancy with `OccupancyExit`; an empty mask still hits a published hit target
+- Play Mode tests (`HitLayersPlayModeTests`)
 
 **Out of scope:** a per-shot or per-Recipe mask; layers for published hit targets or shield spheres; changing the trigger, `ProjectileView`, or ignore rules
 
 **Proof:** Play Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 60 — RecipeAsset tooltips
 
-Change request veerdonk/Projectile-System#107. Runs before phase 34. No ADR: inspector text only. Version **0.2.22**.
+Change request veerdonk/Projectile-System#107. No ADR: inspector text only. Version **0.2.22**.
 
 **In scope**
 
 - `[Tooltip]` on every base-stat field of `RecipeAsset` (id, delivery, speed, radius, lifetime, beam pulse, max range, gravity, damage, critical chance, mana cost, effect radius, presentation id, both generation budgets). Effect Radius uses the CR's text
-- Edit Mode test (`RecipeAssetTests`): every serialized base-stat field has a tooltip
+- Edit Mode test (`RecipeAssetTests`)
 
 **Out of scope:** tooltips on modifier rows, `ModifierKit`, or `MultiplyPatternAsset`; any runtime change
 
 **Proof:** Edit Mode test above; hover the fields on a Recipe asset.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 62 — Generic modifier copy
 
-Change request from the game (package 0.2.22). Runs before phase 34. ADR-067. Version **0.2.24**.
+Change request from the game (package 0.2.22). ADR-067. Version **0.2.24**.
 
 **In scope**
 
 - Internal `ModifierCloner`: member-wise copy of every modifier, status, Multiply pattern, and Multicast pattern, then a copy of each serialized reference field; `UnityEngine.Object` references and fields Unity does not serialize keep their reference. Replaces the per-type switch in `RecipeAsset`
 - `Multiply` and `Multicast` children still resolve through the asset and the `visited` map; `Homing` keeps its acquisition
-- Edit Mode tests (`ModifierCloneTests`): a sector `GroundField` keeps its shape through `ToRecipe` and `Compose` and plants a sector; statuses with and without a parameterless constructor keep their values through `ApplyStatus`, `AreaEffect`, and `GroundField`; a game `IModifier` keeps its fields; every copy is a new instance and changing it leaves the source alone
+- Edit Mode tests (`ModifierCloneTests`)
 
 **Out of scope:** the per-type lists in `ProjectileWorld.ApplyMotionModifiers` and the inspectors; a public clone hook for game types; copying fields Unity does not serialize
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Phase 61 — Homing turning circle and reachable Multiply locks
 
-Change request veerdonk/Projectile-System#109 from the game. Runs before phase 34. ADR-066. Version **0.2.23**.
+Change request veerdonk/Projectile-System#109 from the game. ADR-066. Version **0.2.23**.
 
 **In scope**
 
 - `Homing`: on Straight and Arc, keep the lock and do not turn while the steering position is beside or behind travel and inside the shot's turning circle
 - `Multiply` `LockRange`: with `Homing` on a Straight or Arc child Recipe, candidates a child can turn onto come before the others, nearest first in each group
-- Edit Mode tests (`HomingTurnCircleTests`, `MultiplyDirectionLockTests`): a target beside travel and inside the circle is not turned toward and is reached after flying on; a target in front of travel, outside the circle, or straight behind is turned toward at the full rate; homing children lock the reachable candidate first; with none reachable, or a child with no Homing, the order is nearest first
+- Edit Mode tests (`HomingTurnCircleTests`, `MultiplyDirectionLockTests`)
 
 **Out of scope:** Beam and Hitscan; a per-child direction or a speed modifier in the reachability test; a delay before Homing starts; changing which lock an unassigned shot acquires
 
 **Proof:** Edit Mode tests above.
 
-**Stop.** Play Mode debug tooling is **phase 34**.
-
 ## Later (not scheduled)
 
+- Play Mode debug tooling (was phase 34, never built): a sample-side (`Samples~/Yard`) overlay that draws the Hitscan polyline, which has no view, live Beam segments, and published hit volumes if that helps the yard. No Runtime types unless review asks, and no second world or debug façade
 - Unity Physics and/or Entities Graphics adapters
 - Multiply patterns: line, arc, cross, triangle (procedural `IMultiplyPattern`s; the grid editor is phase 33)
 - More modifiers, optional Rigidbody solver, projectile-vs-projectile hits
@@ -1340,3 +1265,4 @@ Change request veerdonk/Projectile-System#109 from the game. Runs before phase 3
 - `Range(n)` / an OnExpire-at-distance fuse (ballistic reach stays Speed + Gravity, ADR-028). Beam / Hitscan length is `Recipe.MaxRange` (phase 40, ADR-043)
 - Convert remaining sandbox C# Recipes
 - WASD turret move; orbit camera
+- Per-tick costs found by the game's audit of 2026-12 and left for the owner: homing acquisition still scans every published target per unlocked shot (no spatial index); a curving Beam re-acquires on each of up to 128 steps per pulse; `PhysicsHitQuery` runs an `OverlapSphere` before every cast and `GetComponentInParent` per overlapped collider; pool rent and return are structural changes; a straight Beam view is one cylinder per 0.5 m; `SyncViewRadius` writes `localScale` every tick; beam segments still flip `SetParent` twice per rebuild
