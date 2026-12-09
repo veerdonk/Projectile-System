@@ -2,7 +2,7 @@
 
 A reusable 3D Unity projectile package. Each projectile is defined by a **Recipe**: base stats plus **six ordered modifier lists**, one list per lifetime stage.
 
-Agents implement the first version **one phase at a time** ([PHASES.md](PHASES.md)). Human review and refinement happen after each phase. Process rules live in [AGENTS.md](../AGENTS.md), not here.
+The first version was built one phase at a time ([PHASES.md](PHASES.md), now history). Changes arrive as change requests. Process rules live in [AGENTS.md](../AGENTS.md), not here.
 
 ## Glossary
 
@@ -68,7 +68,7 @@ Use these words only. Do not introduce synonyms in code or docs without an ADR.
 - **Size(n)** — scale `Radius` by `n`. Same stages as `Speed(n)`. There is no separate size field
 - **ApplyStatus** — `OnHit` + `Target`: request one or more `IStatusEffect`s on the hit Target. The package does not simulate the effects (see [DECISIONS.md](DECISIONS.md) ADR-011)
 - **AreaEffect** — overlap Targets in its own `Radius` (metres, scaled by the `EffectRadius(n)` modifiers applied to the instance), or in instance `EffectRadius` when `Radius` is 0, and raise Area `Hit` / `StatusApplied`. Own damage on the modifier. `OnHit` (splash at the hit point), `OnTravel` (burst at spawn), `OnInterval` and `OnTick` (aura on the flying instance; OnTick overlaps every Tick), `OnExpire` (one burst where the lifetime, Hitscan, or `Despawn` ends it; not after a World or Target hit, ADR-051). Flags choose whether the projectile’s own contact damage/status still apply. See [DECISIONS.md](DECISIONS.md) ADR-016. `occupancy` (default false) uses enter/exit instead of pulses (ADR-031)
-- **GroundField** — plant a lingering horizontal disk (`OnHit` at the hit point, `OnExpire` at the instance, `OnTravel` at spawn). Own radius, lifetime, damage, optional status, and pulse period on the modifier. Same `Hit` / `StatusApplied` events as `AreaEffect`. See [DECISIONS.md](DECISIONS.md) ADR-022. `occupancy` (default false) uses enter/exit instead of pulses (ADR-031)
+- **GroundField** — plant a lingering field on the ground (`OnHit` at the hit point, `OnExpire` at the instance, `OnTravel` at spawn). Its `Shape` is a disk (the default), a rectangle, or a sector laid along the planar travel direction (ADR-062). It lies at Y = 0 with normal up, or on the ground point and normal the game's `GroundFieldSurface` returns, with an optional height margin (ADR-058). Own radius or shape size, lifetime, damage, optional status, and pulse period on the modifier. Same `Hit` / `StatusApplied` events as `AreaEffect`. See [DECISIONS.md](DECISIONS.md) ADR-022. `occupancy` (default false) uses enter/exit instead of pulses (ADR-031)
 - **Gravity(n)** — scale instance gravity by `n`. Same stages as `Speed(n)`. Burst still applies gravity **on Arc only**; this modifier does not add `g * dt` itself
 - **Lifetime** — `Recipe.LifetimeSeconds` is the despawn clock. There is no separate `Timer` modifier (see [DECISIONS.md](DECISIONS.md)). Beam still expires when it elapses, even if the fire button is held. `Despawn` is an explicit expire (phase 32)
 
@@ -115,7 +115,7 @@ If a type needs `Player`, `Enemy`, or camera code, it does not belong in **Runti
 
 ## Scenarios
 
-Each scenario is owned by one phase. Do not implement a scenario before that phase.
+Each scenario is headed by the phase that built it ([PHASES.md](PHASES.md)). A change request adds its scenario under a heading that names the change, not a phase.
 
 ### Phase 1 — Straight shot hits cube
 
@@ -800,12 +800,6 @@ Each scenario is owned by one phase. Do not implement a scenario before that pha
 - **Given:** a Homing shot with a lock assigned at spawn, and another that acquires
 - **When:** they fly, one drops its lock on a Target hit and re-acquires
 - **Then:** `HomingLocked` fires once for the assigned lock (after `Spawned`), once per acquire and re-acquire, and not on later ticks while the lock is kept
-
-### Phase 34 — Hitscan debug line
-
-- **Given:** Play Mode, Hitscan preset, debug overlay on
-- **When:** fire at the dummy line
-- **Then:** a debug polyline shows the query (Hitscan has no mesh)
 
 ### Phase 36 — Concave ground and terrain hit without a warning
 

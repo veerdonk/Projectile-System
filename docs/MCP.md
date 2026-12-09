@@ -1,6 +1,6 @@
 # MCP
 
-Two MCP servers, different jobs. Pairing rules in [AGENTS.md](../AGENTS.md) still apply — MCP does not skip phase stop lines or authorize new public types.
+Two MCP servers, different jobs. The change request workflow in [AGENTS.md](../AGENTS.md) still applies — MCP does not skip its stop or authorize new public types.
 
 | Server | Namespace | For |
 | --- | --- | --- |
@@ -9,13 +9,13 @@ Two MCP servers, different jobs. Pairing rules in [AGENTS.md](../AGENTS.md) stil
 
 ## SigMap
 
-Project config: `.cursor/mcp.json` (`npx -y sigmap --mcp`), `gen-context.config.json`, `.contextignore`. Index the projectile package, `Assets/` C#, and `docs/` — not `Library/`, not `com.coplaydev.unity-mcp`.
+Project config: `.mcp.json` and `.cursor/mcp.json` (both `npx -y sigmap@8.71.0 --mcp`; change the pinned version in both and here together), `gen-context.config.json`, `.contextignore`. Index the projectile package (the Yard sample under `Samples~/Yard` included) and `docs/` — not `Assets/`, not `Library/`, not `com.coplaydev.unity-mcp`.
 
 ```text
-npx sigmap
+npx -y sigmap@8.71.0
 ```
 
-That writes `.github/copilot-instructions.md` (hot/cold signature map). Agents should `query_context` / `get_callee_signatures` / `get_lines` instead of opening whole files. After C# edits, `npx sigmap` or the live-index notify tools. `get_method_impact` is JS/TS/Python/Java/Go/Rust only — for C# use `get_impact` on the file. Do not run `sigmap --setup` here: it starts a watcher and its default adapters would overwrite [AGENTS.md](../AGENTS.md).
+That writes `.github/copilot-instructions.md` and `.github/context-cold.md` (hot/cold signature map). They are generated, gitignored, and not committed, as is `.github/PROJECT_MAP.md` (`sigmap wiki`); `git status` stays clean after a run. Agents should `query_context` / `get_callee_signatures` / `search_signatures` / `get_lines` instead of opening whole files. After C# edits, run it again or use the live-index notify tools (`sigmap_notify_file_created`); `verify_suggestion` before trusting a new call. `get_method_impact` is JS/TS/Python/Java/Go/Rust only — for C# use `get_impact` on the file. Do not run `sigmap --setup` here: it starts a watcher and its default adapters would overwrite [AGENTS.md](../AGENTS.md).
 
 If `sigmap` is missing from the tool catalog, the Cursor session has not attached the project MCP server. Reload MCP / reconnect. Cloud agents only see SigMap if it is enabled for that environment — a desktop-only install is not inherited.
 
@@ -33,7 +33,7 @@ C:\Users\David\.local\bin\uvx.exe --from "mcpforunityserver==10.2.0" mcp-for-uni
 
 Then:
 
-1. Confirm Unity is open on this project (`6000.6.0f1`) and the imported `Yard.unity` when proving a phase. **Projectile Lab > Rebuild** rebuilds `Samples~/Yard` into gitignored `Assets/Samples/`.
+1. Confirm Unity is open on this project (`6000.6.0f1`) and the imported `Yard.unity` when proving a change in Play Mode. Import the **Projectile Yard** sample from Package Manager to get it. Do not run **Projectile Lab > Rebuild**: it writes `Assets/Samples/<version>/` and copies the scene back over `Samples~/Yard/Scenes/Yard.unity`, which overwrites the yard scene and swaps recipe guids.
 2. In Unity: **Window > MCP for Unity**. Start the Unity Bridge if it shows Stopped. Use **Auto-Setup** / **Start Local HTTP Server** when you want Unity to launch the server itself.
 3. In Cursor: reconnect the MCP server (`mcp_auth` on `user-unityMCP` if discovery failed). `namespaceStatus` should be `ready`.
 
@@ -56,9 +56,13 @@ Inspect `user-unityMCP` and call `GetDynamicTools` for a tool’s schema before 
 | Add/remove/set components | `manage_components` |
 | Play Mode | `manage_editor` |
 | Console after scripts compile | `read_console` (errors first) |
-| Edit Mode tests | `run_tests` |
+| Edit Mode tests | `run_tests`, then `get_test_job` (it gives no assertion messages unless `include_failed_tests`) |
 
 After creating or editing scripts, wait until compilation finishes (`ready_for_tools`) and check `read_console` before using new types.
+
+`run_tests` can start before a requested compile finishes; check the test DLL time in `Library/ScriptAssemblies`.
+
+When the open Editors are other projects, the Unity MCP server lists only those: check `mcpforunity://instances` before calling a tool, or it runs in the wrong project. Tests then run in Unity batch mode (`Unity.exe -batchmode -runTests -testPlatform EditMode|PlayMode`, no `-quit`).
 
 With Enter Play Mode Options' domain reload off, a Play Mode `run_tests` can find an empty test tree although the Editor's Test Runner lists the tests. Force a script reload (`EditorUtility.RequestScriptReload()`, for example through `execute_code`), wait for `ready_for_tools`, and run again.
 
@@ -70,3 +74,4 @@ Keep payloads small: page searches, `include_properties=false` until you need pr
 - Do not leave stray MCP test objects in the sandbox. Name probes clearly and delete them when done.
 - `unity_docs` / `unity_reflect` need the `docs` tool group (`manage_tools`) before trusting API names.
 - Do not use MCP to edit `Library/`, `Temp/`, `Logs/`, or `UserSettings/`.
+- Do not hand-write `.unity` YAML when MCP is available.

@@ -113,9 +113,12 @@ InitTestScene*.unity*
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
 
-# SigMap local caches and per-session index
+# SigMap caches, index, and generated output (`npx -y sigmap@8.71.0`, `sigmap wiki`)
 .sigmap-cache.json
 .context/
+/.github/copilot-instructions.md
+/.github/context-cold.md
+/.github/PROJECT_MAP.md
 
 # UPM sample import. Source of truth is Packages/com.veerdonk.projectile-system/Samples~/Yard
 /[Aa]ssets/Samples/

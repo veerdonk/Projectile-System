@@ -2,7 +2,7 @@
   "mcpServers": {
     "sigmap": {
       "command": "npx",
-      "args": ["-y", "sigmap", "--mcp"]
+      "args": ["-y", "sigmap@8.71.0", "--mcp"]
     },
     "unityMCP": {
       "type": "http",

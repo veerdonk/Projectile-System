@@ -20,7 +20,7 @@ To pin a release, append `#` and the tag (for example `#v0.2.7`). A Git install 
 
 Alternatively, copy `Packages/com.veerdonk.projectile-system/` into the other project’s `Packages/` folder.
 
-This repository already embeds the package. Open it in Unity 6 LTS. Import sample **Projectile Yard** (or run **Projectile Lab > Rebuild**) and open `Scenes/Yard.unity`.
+This repository already embeds the package. Open it in Unity 6 LTS. Import sample **Projectile Yard** and open `Scenes/Yard.unity`. Do not run **Projectile Lab > Rebuild** for this: it writes `Assets/Samples/<version>/` and copies the scene back over `Samples~/Yard/Scenes/Yard.unity`, which overwrites the yard scene and swaps recipe guids.
 
 ## Basic use
 

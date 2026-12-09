@@ -1,7 +1,6 @@
 {
   "srcDirs": [
     "Packages/com.veerdonk.projectile-system",
-    "Assets",
     "docs"
   ],
   "exclude": [

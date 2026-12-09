@@ -1,17 +1,6 @@
 ---
-description: Pair one phase at a time against docs; stop for human review
+description: One change request per branch against docs; stop for human review
 alwaysApply: true
 ---
 
-# Pairing
-
-- Spec is `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/PHASES.md`, `docs/DECISIONS.md`, `docs/ECS.md`.
-- Implement **exactly one phase** from `docs/PHASES.md`, then stop.
-- Plan first when adding public types. Match `IProjectileWorld`; do not invent a second façade.
-- Six stage lists only. No Noita wrap, graphs, or unused extension points.
-- Hybrid ECS per ADR-005. Do not add Unity Physics or Entities Graphics without an ADR.
-- After phase 1b or later ECS changes, the stop message must explain the pieces using `docs/ECS.md` (GameObject/C# analogues, not jargon-only).
-- Runtime package: spawn, simulate, pool, hits, events. Sandbox: camera, input, dummy HP.
-- New architecture → ADR in `docs/DECISIONS.md` before code.
-- After the human refines a phase, the next phase starts from that code.
-- Editor/scene work: Unity MCP per `docs/MCP.md`.
+The rules are in [AGENTS.md](../../AGENTS.md) (Change request workflow, Do not); follow them, this file adds none.
