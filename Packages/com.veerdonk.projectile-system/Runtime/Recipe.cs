@@ -116,11 +116,13 @@ namespace Veerdonk.ProjectileSystem
         /// types included, with or without a parameterless constructor. Fields Unity serializes are copied, arrays, lists,
         /// and <c>[SerializeReference]</c> values included. A <see cref="UnityEngine.Object"/> reference and a field Unity
         /// does not serialize (a <see cref="Homing.Acquisition"/>, a runtime child Recipe) keep the source's reference.
+        /// A status or pattern that several modifiers of the source share is one copy shared by their copies.
         /// A copy that implements <see cref="System.Runtime.Serialization.IDeserializationCallback"/> gets its callback.
         /// <see cref="RecipeAsset.ToRecipe"/> and <see cref="ModifierKit.ApplyTo"/> copy the same way.
         /// </summary>
         public Recipe Clone()
         {
+            ModifierCloner cloner = RecipeAsset.NewCloner();
             return new Recipe
             {
                 Id = Id,
@@ -138,12 +140,12 @@ namespace Veerdonk.ProjectileSystem
                 PresentationId = PresentationId,
                 MulticastGenerations = MulticastGenerations,
                 MultiplyGenerations = MultiplyGenerations,
-                OnSpawn = RecipeAsset.CloneModifierList(OnSpawn),
-                OnTravel = RecipeAsset.CloneModifierList(OnTravel),
-                OnTick = RecipeAsset.CloneModifierList(OnTick),
-                OnInterval = RecipeAsset.CloneModifierList(OnInterval),
-                OnHit = RecipeAsset.CloneModifierList(OnHit),
-                OnExpire = RecipeAsset.CloneModifierList(OnExpire)
+                OnSpawn = cloner.CloneList(OnSpawn),
+                OnTravel = cloner.CloneList(OnTravel),
+                OnTick = cloner.CloneList(OnTick),
+                OnInterval = cloner.CloneList(OnInterval),
+                OnHit = cloner.CloneList(OnHit),
+                OnExpire = cloner.CloneList(OnExpire)
             };
         }
 

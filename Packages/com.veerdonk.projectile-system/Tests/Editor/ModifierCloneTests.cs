@@ -318,6 +318,8 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
 
                 foreach (Recipe recipe in new[] { fromAsset, fromClone, fromKit })
                 {
+                    Assert.AreSame(((ApplyStatus)recipe.OnHit[0]).Effect, ((AreaEffect)recipe.OnHit[1]).Status);
+                    Assert.AreSame(((ApplyStatus)recipe.OnHit[0]).Effect, ((GroundField)recipe.OnHit[2]).Status);
                     AssertStatusCopy(status, ((ApplyStatus)recipe.OnHit[0]).Effect);
                     AssertStatusCopy(status, ((AreaEffect)recipe.OnHit[1]).Status);
                     AssertStatusCopy(status, ((GroundField)recipe.OnHit[2]).Status);
@@ -484,6 +486,42 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             tiltCopy.Degrees = 30f;
             Assert.AreEqual(1.5f, offsets.Step);
             Assert.AreEqual(12f, tilt.Degrees);
+        }
+
+        [Test]
+        public void AStatusSharedAcrossStageLists_IsOneCopy_PerClone()
+        {
+            var status = new ShareStatus(0.2f);
+            Recipe basis = SimulationTestHelper.CreateRecipe(
+                "shared",
+                onHit: new IModifier[] { new ApplyStatus(status) },
+                onExpire: new IModifier[] { new GroundField(1f, 1f, 1f, status) });
+
+            Recipe first = basis.Clone();
+            Recipe second = basis.Clone();
+
+            IStatusEffect copy = ((ApplyStatus)first.OnHit[0]).Effect;
+            Assert.AreNotSame(status, copy);
+            Assert.AreSame(copy, ((GroundField)first.OnExpire[0]).Status);
+            Assert.AreNotSame(copy, ((ApplyStatus)second.OnHit[0]).Effect);
+        }
+
+        [Test]
+        public void RandomCirclePattern_CopyHasItsOwnPlacedList()
+        {
+            var pattern = new RandomCirclePattern();
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo placed = typeof(RandomCirclePattern).GetField("placed", flags);
+            Recipe basis = SimulationTestHelper.CreateRecipe(
+                "random-circle",
+                onHit: new IModifier[] { new Multiply(3, SimulationTestHelper.CreateRecipe("child"), 1f, pattern) });
+
+            IMultiplyPattern copy = ((Multiply)basis.Clone().OnHit[0]).Pattern;
+
+            Assert.IsInstanceOf<RandomCirclePattern>(copy);
+            Assert.AreNotSame(pattern, copy);
+            Assert.IsNotNull(placed.GetValue(copy));
+            Assert.AreNotSame(placed.GetValue(pattern), placed.GetValue(copy));
         }
 
         [Test]

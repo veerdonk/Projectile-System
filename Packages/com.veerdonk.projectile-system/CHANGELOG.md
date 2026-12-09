@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `RecipeAsset.ToRecipe`, `Recipe.Clone`, `Recipe.Compose`, and `ModifierKit.ApplyTo` copy every modifier, status, Multiply pattern, and Multicast pattern as a new instance of the same type with the same serialized fields, for package types and for a game's own, with or without a parameterless constructor. Arrays, lists, nested serializable classes, and `[SerializeReference]` values are copied too; a `UnityEngine.Object` reference and a field Unity does not serialize keep the source's reference. The copy no longer lists types or fields by hand.
-- **Behavior change:** a modifier type the package does not ship, and a status or pattern with no parameterless constructor, used to be shared by reference between the source and the copy. Each is now its own instance, so `StatusApplied` reports the copy's status object, not the authored one. A game that compared those by reference, or wrapped statuses in a shared holder to keep their values, compares by value or drops the wrapper.
+- **Behavior change:** a modifier type the package does not ship, and a status or pattern with no parameterless constructor, used to be shared by reference between the source and the copy. Each is now its own instance (one status or pattern object that several modifiers of a Recipe share stays one shared copy on the copied Recipe), so `StatusApplied` reports the copy's status object, not the authored one. A game that compared those by reference, or wrapped statuses in a shared holder to keep their values, compares by value or drops the wrapper.
 - A copied modifier, status, or pattern that implements `IDeserializationCallback` gets `OnDeserialization` after the copy.
 
 ### Fixed

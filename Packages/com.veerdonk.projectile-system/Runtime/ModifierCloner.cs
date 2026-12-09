@@ -211,8 +211,11 @@ namespace Veerdonk.ProjectileSystem
 
         static Slot[] PlanFor(Type type)
         {
-            if (Plans.TryGetValue(type, out Slot[] plan))
-                return plan;
+            lock (Plans)
+            {
+                if (Plans.TryGetValue(type, out Slot[] cached))
+                    return cached;
+            }
 
             var slots = new List<Slot>();
             for (Type current = type; current != null && current != typeof(object); current = current.BaseType)
@@ -238,8 +241,9 @@ namespace Veerdonk.ProjectileSystem
                 }
             }
 
-            plan = slots.ToArray();
-            Plans[type] = plan;
+            Slot[] plan = slots.ToArray();
+            lock (Plans)
+                Plans[type] = plan;
             return plan;
         }
 
@@ -260,10 +264,10 @@ namespace Veerdonk.ProjectileSystem
         {
             if (IsLeaf(type) || type == typeof(AnimationCurve) || type == typeof(Gradient))
                 return true;
-            if (IsSystem(type))
+            if (IsSystem(type) || type.IsArray || IsList(type))
                 return false;
             if (type.IsValueType)
-                return true;
+                return IsShared(type) || type.IsSerializable;
             return type.IsClass && !type.IsAbstract && type.IsSerializable && !IsShared(type);
         }
 

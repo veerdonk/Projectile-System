@@ -240,9 +240,14 @@ namespace Veerdonk.ProjectileSystem
             return recipe;
         }
 
+        internal static ModifierCloner NewCloner()
+        {
+            return new ModifierCloner(new Dictionary<RecipeAsset, Recipe>());
+        }
+
         internal static IModifier[] CloneModifierList(IModifier[] source)
         {
-            return new ModifierCloner(new Dictionary<RecipeAsset, Recipe>()).CloneList(source);
+            return NewCloner().CloneList(source);
         }
     }
 }
