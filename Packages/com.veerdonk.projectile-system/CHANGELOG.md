@@ -5,6 +5,21 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.24] - 2026-12-08
+
+### Changed
+
+- `RecipeAsset.ToRecipe`, `Recipe.Clone`, `Recipe.Compose`, and `ModifierKit.ApplyTo` copy every modifier, status, Multiply pattern, and Multicast pattern as a new instance of the same type with the same serialized fields, for package types and for a game's own, with or without a parameterless constructor. Arrays, lists, nested serializable classes, and `[SerializeReference]` values are copied too; a `UnityEngine.Object` reference and a field Unity does not serialize keep the source's reference. The copy no longer lists types or fields by hand.
+- **Behavior change:** a modifier type the package does not ship, and a status or pattern with no parameterless constructor, used to be shared by reference between the source and the copy. Each is now its own instance (one status or pattern object that several modifiers of a Recipe share stays one shared copy on the copied Recipe), so `StatusApplied` reports the copy's status object, not the authored one. A game that compared those by reference, or wrapped statuses in a shared holder to keep their values, compares by value or drops the wrapper.
+- A copied modifier, status, or pattern that implements `IDeserializationCallback` gets `OnDeserialization` after the copy.
+
+### Fixed
+
+- A rectangle or sector `GroundField` on a `RecipeAsset` or `ModifierKit` keeps `Shape`, `Length`, `Width`, and `AngleDegrees`. It used to become a disk with the default radius and plant nothing.
+- A status with serialized fields keeps them. It used to be re-created with its defaults.
+- A custom `IMultiplyPattern` or `IMulticastPattern` keeps its fields and its type. A Multiply pattern with no parameterless constructor used to become a `SquarePattern`.
+- `Homing` keeps the `IHomingAcquisition` it was built with.
+
 ## [0.2.23] - 2026-12-08
 
 ### Changed

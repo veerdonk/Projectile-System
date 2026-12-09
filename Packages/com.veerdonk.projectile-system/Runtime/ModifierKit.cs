@@ -64,13 +64,14 @@ namespace Veerdonk.ProjectileSystem
             if (layers == null)
                 return;
 
+            ModifierCloner cloner = RecipeAsset.NewCloner();
             for (int i = 0; i < layers.Length; i++)
             {
                 IModifier[] modifiers = layers[i].Modifiers;
                 if (modifiers == null || modifiers.Length == 0)
                     continue;
 
-                recipe.Append(layers[i].Stage, RecipeAsset.CloneModifierList(modifiers));
+                recipe.Append(layers[i].Stage, cloner.CloneList(modifiers));
             }
         }
     }

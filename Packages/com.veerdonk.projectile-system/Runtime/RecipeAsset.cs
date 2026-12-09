@@ -7,6 +7,7 @@ namespace Veerdonk.ProjectileSystem
     /// <summary>
     /// ScriptableObject authoring for a <see cref="Recipe"/>. Call <see cref="ToRecipe"/> before
     /// <see cref="IProjectileWorld.Spawn"/>. Child RecipeAsset references share one Recipe when a cycle is present.
+    /// Every modifier, status, and pattern on the Recipe is a copy (see <see cref="Recipe.Clone"/>).
     /// </summary>
     [CreateAssetMenu(fileName = "Recipe", menuName = "Projectile/Recipe")]
     public sealed class RecipeAsset : ScriptableObject
@@ -205,7 +206,7 @@ namespace Veerdonk.ProjectileSystem
             return ToRecipe(new Dictionary<RecipeAsset, Recipe>());
         }
 
-        Recipe ToRecipe(Dictionary<RecipeAsset, Recipe> visited)
+        internal Recipe ToRecipe(Dictionary<RecipeAsset, Recipe> visited)
         {
             if (visited.TryGetValue(this, out Recipe existing))
                 return existing;
@@ -229,147 +230,24 @@ namespace Veerdonk.ProjectileSystem
                 MultiplyGenerations = multiplyGenerations
             };
             visited.Add(this, recipe);
-            recipe.OnSpawn = CloneList(onSpawn, visited);
-            recipe.OnTravel = CloneList(onTravel, visited);
-            recipe.OnTick = CloneList(onTick, visited);
-            recipe.OnInterval = CloneList(onInterval, visited);
-            recipe.OnHit = CloneList(onHit, visited);
-            recipe.OnExpire = CloneList(onExpire, visited);
+            var cloner = new ModifierCloner(visited);
+            recipe.OnSpawn = cloner.CloneList(onSpawn);
+            recipe.OnTravel = cloner.CloneList(onTravel);
+            recipe.OnTick = cloner.CloneList(onTick);
+            recipe.OnInterval = cloner.CloneList(onInterval);
+            recipe.OnHit = cloner.CloneList(onHit);
+            recipe.OnExpire = cloner.CloneList(onExpire);
             return recipe;
+        }
+
+        internal static ModifierCloner NewCloner()
+        {
+            return new ModifierCloner(new Dictionary<RecipeAsset, Recipe>());
         }
 
         internal static IModifier[] CloneModifierList(IModifier[] source)
         {
-            return CloneList(source, new Dictionary<RecipeAsset, Recipe>());
-        }
-
-        static IModifier[] CloneList(IModifier[] source, Dictionary<RecipeAsset, Recipe> visited)
-        {
-            if (source == null || source.Length == 0)
-                return Array.Empty<IModifier>();
-
-            var clone = new IModifier[source.Length];
-            for (int i = 0; i < source.Length; i++)
-                clone[i] = CloneModifier(source[i], visited);
-            return clone;
-        }
-
-        static IModifier CloneModifier(IModifier modifier, Dictionary<RecipeAsset, Recipe> visited)
-        {
-            switch (modifier)
-            {
-                case Pierce pierce:
-                    return new Pierce(pierce.Count);
-                case Bounce bounce:
-                    return new Bounce(bounce.Count);
-                case Interval interval:
-                    return new Interval(interval.Seconds);
-                case Speed speed:
-                    return new Speed(speed.Scale);
-                case Damage damage:
-                    return new Damage(damage.Scale);
-                case Critical critical:
-                    return new Critical(critical.Scale);
-                case Mana mana:
-                    return new Mana(mana.Scale);
-                case Spread spread:
-                    return new Spread(spread.Scale);
-                case EffectRadius effectRadius:
-                    return new EffectRadius(effectRadius.Scale);
-                case Size size:
-                    return new Size(size.Scale);
-                case Gravity gravity:
-                    return new Gravity(gravity.Scale);
-                case Homing homing:
-                    return new Homing(homing.TurnRateDegreesPerSecond, homing.AcquireHalfAngleDegrees);
-                case ApplyStatus applyStatus:
-                    return new ApplyStatus(CloneStatus(applyStatus.Effect) ?? new DummyStatusEffect());
-                case AreaEffect area:
-                    return new AreaEffect(
-                        area.Damage,
-                        area.Radius,
-                        CloneStatus(area.Status),
-                        area.IncludeDirectHit,
-                        area.IncludeDirectStatus,
-                        area.Occupancy);
-                case GroundField field:
-                    return new GroundField(
-                        field.Radius,
-                        field.LifetimeSeconds,
-                        field.Damage,
-                        CloneStatus(field.Status),
-                        field.IntervalSeconds,
-                        field.PresentationId,
-                        field.Occupancy,
-                        field.HeightMargin);
-                case Multiply multiply:
-                    return new Multiply(
-                        multiply.Count,
-                        ResolveChild(multiply.ChildAsset, multiply.ChildRecipe, visited),
-                        multiply.Spread,
-                        ClonePattern(multiply.Pattern),
-                        multiply.Direction,
-                        multiply.LockRange);
-                case Multicast multicast:
-                    return new Multicast(
-                        multicast.Count,
-                        ResolveChild(multicast.ExtraAsset, multicast.ExtraRecipe, visited),
-                        CloneMulticastPattern(multicast.Pattern));
-                default:
-                    return modifier;
-            }
-        }
-
-        static Recipe ResolveChild(RecipeAsset asset, Recipe runtime, Dictionary<RecipeAsset, Recipe> visited)
-        {
-            if (asset != null)
-                return asset.ToRecipe(visited);
-            return runtime;
-        }
-
-        static IMultiplyPattern ClonePattern(IMultiplyPattern pattern)
-        {
-            if (pattern == null)
-                return new SquarePattern();
-            if (pattern is GridMultiplyPattern grid)
-                return grid.Clone();
-            return Create<IMultiplyPattern>(pattern.GetType()) ?? new SquarePattern();
-        }
-
-        static IMulticastPattern CloneMulticastPattern(IMulticastPattern pattern)
-        {
-            switch (pattern)
-            {
-                case null:
-                    return new RandomConePattern();
-                case RandomConePattern cone:
-                    return new RandomConePattern(cone.HalfAngleDegrees);
-                case GridMulticastPattern grid:
-                    return grid.Clone();
-                default:
-                    return Create<IMulticastPattern>(pattern.GetType()) ?? pattern;
-            }
-        }
-
-        static IStatusEffect CloneStatus(IStatusEffect effect)
-        {
-            if (effect == null)
-                return null;
-            return Create<IStatusEffect>(effect.GetType()) ?? effect;
-        }
-
-        static T Create<T>(Type type) where T : class
-        {
-            if (type == null || type.IsAbstract)
-                return null;
-            try
-            {
-                return Activator.CreateInstance(type) as T;
-            }
-            catch (MissingMethodException)
-            {
-                return null;
-            }
+            return NewCloner().CloneList(source);
         }
     }
 }

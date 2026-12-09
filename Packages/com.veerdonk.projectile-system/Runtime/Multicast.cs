@@ -52,6 +52,12 @@ namespace Veerdonk.ProjectileSystem
         /// <summary>Authored extra asset. Resolved by <see cref="RecipeAsset.ToRecipe"/>.</summary>
         public RecipeAsset ExtraAsset => extraAsset;
 
+        internal void BindExtra(Recipe resolved)
+        {
+            extraRecipe = resolved ?? throw new ArgumentNullException(nameof(resolved));
+            extraAsset = null;
+        }
+
         /// <summary>
         /// Aims every instance, including the original. Null, or missing on an older asset, is a
         /// <see cref="RandomConePattern"/> of <see cref="RandomConePattern.DefaultHalfAngleDegrees"/>.

@@ -71,7 +71,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         [Test]
-        public void ToRecipe_KeepsAStatusWithNoPublicParameterlessConstructor()
+        public void ToRecipe_CopiesAStatusWithNoPublicParameterlessConstructor()
         {
             var packed = new PackedStatus("burn");
             parent = ScriptableObject.CreateInstance<RecipeAsset>();
@@ -80,7 +80,10 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
 
             Recipe recipe = parent.ToRecipe();
 
-            Assert.AreSame(packed, ((ApplyStatus)recipe.OnHit[0]).Effect);
+            IStatusEffect copy = ((ApplyStatus)recipe.OnHit[0]).Effect;
+            Assert.IsInstanceOf<PackedStatus>(copy);
+            Assert.AreNotSame(packed, copy);
+            Assert.AreEqual("burn", copy.Id);
         }
 
         [Test]

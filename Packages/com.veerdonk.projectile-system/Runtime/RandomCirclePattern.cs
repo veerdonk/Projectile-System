@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.Serialization;
 using UnityEngine;
 
 namespace Veerdonk.ProjectileSystem
@@ -11,10 +12,15 @@ namespace Veerdonk.ProjectileSystem
     /// <see cref="Multiply"/> sets that to the child diameter. Randomness uses the world seed.
     /// </summary>
     [Serializable]
-    public sealed class RandomCirclePattern : IMultiplyPattern
+    public sealed class RandomCirclePattern : IMultiplyPattern, IDeserializationCallback
     {
         const int MaxAttempts = 64;
-        readonly List<Vector3> placed = new List<Vector3>();
+        List<Vector3> placed = new List<Vector3>();
+
+        void IDeserializationCallback.OnDeserialization(object sender)
+        {
+            placed = new List<Vector3>();
+        }
 
         /// <summary>Meters. <see cref="Multiply"/> writes the child diameter (<c>2 * Radius</c>). 0 disables the check.</summary>
         internal float MinDistance { get; set; }

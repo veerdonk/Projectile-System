@@ -1299,6 +1299,22 @@ Change request veerdonk/Projectile-System#107. Runs before phase 34. No ADR: ins
 
 **Stop.** Play Mode debug tooling is **phase 34**.
 
+## Phase 62 — Generic modifier copy
+
+Change request from the game (package 0.2.22). Runs before phase 34. ADR-067. Version **0.2.24**.
+
+**In scope**
+
+- Internal `ModifierCloner`: member-wise copy of every modifier, status, Multiply pattern, and Multicast pattern, then a copy of each serialized reference field; `UnityEngine.Object` references and fields Unity does not serialize keep their reference. Replaces the per-type switch in `RecipeAsset`
+- `Multiply` and `Multicast` children still resolve through the asset and the `visited` map; `Homing` keeps its acquisition
+- Edit Mode tests (`ModifierCloneTests`): a sector `GroundField` keeps its shape through `ToRecipe` and `Compose` and plants a sector; statuses with and without a parameterless constructor keep their values through `ApplyStatus`, `AreaEffect`, and `GroundField`; a game `IModifier` keeps its fields; every copy is a new instance and changing it leaves the source alone
+
+**Out of scope:** the per-type lists in `ProjectileWorld.ApplyMotionModifiers` and the inspectors; a public clone hook for game types; copying fields Unity does not serialize
+
+**Proof:** Edit Mode tests above.
+
+**Stop.** Play Mode debug tooling is **phase 34**.
+
 ## Phase 61 — Homing turning circle and reachable Multiply locks
 
 Change request veerdonk/Projectile-System#109 from the game. Runs before phase 34. ADR-066. Version **0.2.23**.
