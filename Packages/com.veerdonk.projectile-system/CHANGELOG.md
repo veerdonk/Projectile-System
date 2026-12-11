@@ -11,8 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The release workflow installs the UPM CLI by version and SHA-256 instead of running the CDN's `install.sh`, pins its actions by commit, and signs in its own job: `prepare` (version and tag check), `sign` (the only job with the signing secrets, `contents: read`), and `release` (`contents: write`, no signing secrets), which gets the signed archive as a workflow artifact. See `docs/RELEASING.md`.
 
+- The `RecipeAsset` inspector draws every serialized field of every modifier with the same field walker as the `ModifierKit` inspector, including `Occupancy` on `AreaEffect` and `GroundField` and the fields of a game's own modifiers. Fields show their own names; the hand-written labels (for example "Turn Rate (°/s)") are gone. Its pattern and status option lists are built once and rebuilt when the project changes, not on every GUI event.
+- Removed `ModifierKitEditor.PatternPopupIndex` and `ModifierKitEditor.AssignMultiplyPattern`, which nothing but tests called. Use `RecipeAssetEditor.PatternOptionIndex` and `RecipeAssetEditor.AssignPatternOption`; procedural patterns keep the same indexes.
+
+### Fixed
+
+- A Beam view no longer allocates when its polyline changes. Each segment's bounds used the `params` overload of `Mathf.Max`, which allocated an array per segment.
+
 ### Tests
 
+- The physics fixtures (hits, concave colliders, hit layers, ignored colliders, path prediction, query buffer growth, ground-field shapes) run in Edit Mode and share one `PhysicsTestScene` set-up and tear-down. Play Mode keeps the view and pool fixtures, which share `PlayModeScene`.
+- A Beam polyline allocation test; the presentation-collider test asserts that it found a segment; the base-stat tooltip test no longer pins the field count.
 - Edit Mode tests for which hit wins between a collider and a published hit target on the real `PhysicsHitQuery`: a nearer wall, a nearer volume, equal travel (the wall), a shot spawned inside a wall with a volume just ahead (the wall), and a Pierce shot through a volume into a wall.
 
 ## [0.2.24] - 2026-12-08

@@ -1,51 +1,43 @@
-using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace Veerdonk.ProjectileSystem.Tests
+namespace Veerdonk.ProjectileSystem.Editor.Tests
 {
-    public sealed class QueryBufferGrowthPlayModeTests
+    public sealed class QueryBufferGrowthTests
     {
         const int Clutter = 100;
 
-        readonly List<Object> spawned = new List<Object>();
         readonly List<HitInfo> hits = new List<HitInfo>();
+        PhysicsTestScene scene;
         ProjectileWorld world;
 
         [SetUp]
         public void SetUp()
         {
+            scene = new PhysicsTestScene();
             hits.Clear();
-            GameObject poolRoot = Track(new GameObject("TestPool"));
-            world = new ProjectileWorld(poolRoot.transform);
+            world = scene.World();
             world.Hit += info => hits.Add(info);
         }
 
         [TearDown]
         public void TearDown()
         {
-            world?.Dispose();
+            scene.Dispose();
             world = null;
-            for (int i = 0; i < spawned.Count; i++)
-            {
-                if (spawned[i] != null)
-                    Object.Destroy(spawned[i]);
-            }
-
-            spawned.Clear();
         }
 
-        [UnityTest]
-        public IEnumerator Straight_IgnoredClutterAlongPath_StillHitsDummy()
+        [Test]
+        public void Straight_IgnoredClutterAlongPath_StillHitsDummy()
         {
             Small(new Vector3(0f, 0f, 3.2f), true, 7);
             var ignore = new List<Collider>();
             for (int i = 0; i < 40; i++)
                 ignore.Add(Small(new Vector3(0f, 0f, 1f + i * 0.05f), false, 0));
             Recipe recipe = Prewarmed("straight");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, ignore);
             world.Tick(0.2f);
@@ -56,15 +48,15 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Straight_IgnoredClutterAtOrigin_StillHitsOverlappingDummy()
+        [Test]
+        public void Straight_IgnoredClutterAtOrigin_StillHitsOverlappingDummy()
         {
             Small(new Vector3(0f, 0f, 0.05f), true, 7);
             var ignore = new List<Collider>();
             for (int i = 0; i < Clutter; i++)
                 ignore.Add(Small(new Vector3(0f, 0f, i * 0.001f), false, 0));
             Recipe recipe = Prewarmed("overlap");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, ignore);
             TickUntil(w => w.ActiveCount == 0);
@@ -74,8 +66,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator AreaEffect_IgnoredClutter_StillHitsEveryTarget()
+        [Test]
+        public void AreaEffect_IgnoredClutter_StillHitsEveryTarget()
         {
             var ignore = new List<Collider>();
             for (int i = 0; i < Clutter; i++)
@@ -85,7 +77,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe recipe = Prewarmed("area");
             recipe.EffectRadius = 4f;
             recipe.OnTravel = new IModifier[] { new AreaEffect(4f) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, ignore);
 
@@ -112,13 +104,6 @@ namespace Veerdonk.ProjectileSystem.Tests
             return recipe;
         }
 
-        static IEnumerator Settle()
-        {
-            Physics.SyncTransforms();
-            yield return null;
-            Physics.SyncTransforms();
-        }
-
         void TickUntil(System.Predicate<ProjectileWorld> done)
         {
             for (int i = 0; i < 60 && !done(world); i++)
@@ -138,23 +123,12 @@ namespace Veerdonk.ProjectileSystem.Tests
 
         Collider Small(Vector3 position, bool damageable, int targetId)
         {
-            GameObject cube = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            GameObject cube = scene.Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
             cube.transform.position = position;
             cube.transform.localScale = Vector3.one * 0.1f;
             if (damageable)
                 cube.AddComponent<TestDamageable>().TargetId = new TargetId(targetId);
             return cube.GetComponent<Collider>();
-        }
-
-        T Track<T>(T obj) where T : Object
-        {
-            spawned.Add(obj);
-            return obj;
-        }
-
-        sealed class TestDamageable : MonoBehaviour, IDamageable
-        {
-            public TargetId TargetId { get; set; }
         }
     }
 }

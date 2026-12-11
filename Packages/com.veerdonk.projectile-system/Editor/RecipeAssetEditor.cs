@@ -102,7 +102,11 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         public static int PatternOptionIndex(object currentValue)
         {
-            PatternOption[] options = PatternOptions();
+            return PatternOptionIndex(PatternOptions(), currentValue);
+        }
+
+        static int PatternOptionIndex(PatternOption[] options, object currentValue)
+        {
             int square = 0;
             for (int i = 0; i < options.Length; i++)
             {
@@ -151,7 +155,11 @@ namespace Veerdonk.ProjectileSystem
             if (index < 0 || index >= options.Length)
                 throw new ArgumentOutOfRangeException(nameof(index));
 
-            PatternOption option = options[index];
+            AssignPatternOption(property, options[index]);
+        }
+
+        static void AssignPatternOption(SerializedProperty property, PatternOption option)
+        {
             property.managedReferenceValue = option.Asset != null
                 ? option.Asset.ToPattern()
                 : Activator.CreateInstance(option.Type);
@@ -245,7 +253,11 @@ namespace Veerdonk.ProjectileSystem
             if (index < 0 || index >= options.Length)
                 throw new ArgumentOutOfRangeException(nameof(index));
 
-            PatternOption option = options[index];
+            AssignMulticastPatternOption(property, options[index]);
+        }
+
+        static void AssignMulticastPatternOption(SerializedProperty property, PatternOption option)
+        {
             if (option.Asset == null)
             {
                 property.managedReferenceValue = Activator.CreateInstance(option.Type);
@@ -401,39 +413,7 @@ namespace Veerdonk.ProjectileSystem
 
         static float ElementHeight(SerializedProperty element)
         {
-            return Line * (1 + FieldCount(element.managedReferenceValue));
-        }
-
-        static int FieldCount(object value)
-        {
-            switch (value)
-            {
-                case Pierce:
-                case Bounce:
-                case Interval:
-                case Speed:
-                case Damage:
-                case Critical:
-                case Mana:
-                case Spread:
-                case EffectRadius:
-                case Size:
-                case Gravity:
-                case ApplyStatus:
-                    return 1;
-                case Homing:
-                    return 2;
-                case Multicast:
-                    return 4;
-                case Multiply:
-                    return 6;
-                case AreaEffect:
-                    return 5;
-                case GroundField:
-                    return 11;
-                default:
-                    return 0;
-            }
+            return Line + (element.managedReferenceValue == null ? 0f : FieldsHeight(element));
         }
 
         static void DrawElement(Rect rect, SerializedProperty element)
@@ -445,156 +425,122 @@ namespace Veerdonk.ProjectileSystem
                 return;
             }
 
-            Rect line = new Rect(rect.x, rect.y, rect.width, EditorGUIUtility.singleLineHeight);
-            EditorGUI.LabelField(line, value.GetType().Name, EditorStyles.boldLabel);
-            line.y += Line;
+            var label = new Rect(rect.x, rect.y, rect.width, EditorGUIUtility.singleLineHeight);
+            EditorGUI.LabelField(label, value.GetType().Name, EditorStyles.boldLabel);
+            DrawFields(new Rect(rect.x, rect.y + Line, rect.width, rect.height - Line), element);
+        }
 
-            switch (value)
-            {
-                case Pierce:
-                case Bounce:
-                case Multicast:
-                case Multiply:
-                    DrawProperty(ref line, element, "count");
-                    break;
-                case Interval:
-                    DrawProperty(ref line, element, "seconds");
-                    break;
-                case Speed:
-                case Damage:
-                case Critical:
-                case Mana:
-                case Spread:
-                case EffectRadius:
-                case Size:
-                case Gravity:
-                    DrawProperty(ref line, element, "scale");
-                    break;
-                case Homing:
-                    DrawProperty(ref line, element, "turnRateDegreesPerSecond", "Turn Rate (°/s)");
-                    DrawProperty(ref line, element, "acquireHalfAngleDegrees", "Acquire Half-Angle (°)");
-                    break;
-                case ApplyStatus:
-                    DrawStatus(ref line, element.FindPropertyRelative("effect"));
-                    break;
-            }
+        static readonly List<SerializedProperty> FieldBuffer = new List<SerializedProperty>();
 
-            if (value is Multiply)
+        /// <summary>The visible serialized fields of one modifier, in declaration order. The recipe and kit inspectors draw these.</summary>
+        internal static void ModifierFields(SerializedProperty element, List<SerializedProperty> fields)
+        {
+            fields.Clear();
+            SerializedProperty end = element.GetEndProperty();
+            SerializedProperty child = element.Copy();
+            if (!child.NextVisible(true))
+                return;
+
+            while (!SerializedProperty.EqualContents(child, end))
             {
-                DrawProperty(ref line, element, "spread");
-                DrawProperty(ref line, element, "childAsset", "Child Recipe");
-                DrawPattern(ref line, element.FindPropertyRelative("pattern"));
-                DrawProperty(ref line, element, "direction");
-                DrawProperty(ref line, element, "lockRange", "Lock Range (m)");
-            }
-            else if (value is Multicast)
-            {
-                DrawProperty(ref line, element, "extraAsset", "Extra Recipe");
-                DrawMulticastPattern(ref line, element.FindPropertyRelative("pattern"));
-            }
-            else if (value is AreaEffect)
-            {
-                DrawProperty(ref line, element, "damage");
-                DrawProperty(ref line, element, "radius", "Radius (m, 0 = EffectRadius)");
-                DrawStatus(ref line, element.FindPropertyRelative("status"));
-                DrawProperty(ref line, element, "includeDirectHit");
-                DrawProperty(ref line, element, "includeDirectStatus");
-            }
-            else if (value is GroundField)
-            {
-                DrawProperty(ref line, element, "shape");
-                DrawProperty(ref line, element, "radius", "Radius (disk)");
-                DrawProperty(ref line, element, "length", "Length (rectangle, sector)");
-                DrawProperty(ref line, element, "width", "Width (rectangle)");
-                DrawProperty(ref line, element, "angleDegrees", "Angle (sector, degrees)");
-                DrawProperty(ref line, element, "lifetimeSeconds");
-                DrawProperty(ref line, element, "damage");
-                DrawStatus(ref line, element.FindPropertyRelative("status"));
-                DrawProperty(ref line, element, "intervalSeconds");
-                DrawProperty(ref line, element, "presentationId");
-                DrawProperty(ref line, element, "heightMargin", "Height Margin (m, 0 = any)");
+                fields.Add(child.Copy());
+                if (!child.NextVisible(false))
+                    break;
             }
         }
 
-        static void DrawProperty(ref Rect line, SerializedProperty element, string field, string label = null)
+        internal static float FieldsHeight(SerializedProperty element)
         {
-            SerializedProperty property = element.FindPropertyRelative(field);
-            if (property == null)
-                return;
-            GUIContent content = label == null ? new GUIContent(property.displayName) : new GUIContent(label);
-            EditorGUI.PropertyField(line, property, content);
-            line.y += Line;
+            ModifierFields(element, FieldBuffer);
+            float height = 0f;
+            for (int i = 0; i < FieldBuffer.Count; i++)
+                height += FieldHeight(FieldBuffer[i]);
+            FieldBuffer.Clear();
+            return height;
         }
 
-        static void DrawPattern(ref Rect line, SerializedProperty property)
+        internal static void DrawFields(Rect rect, SerializedProperty element)
         {
-            if (property == null)
-                return;
+            ModifierFields(element, FieldBuffer);
+            var line = new Rect(rect.x, rect.y, rect.width, EditorGUIUtility.singleLineHeight);
+            for (int i = 0; i < FieldBuffer.Count; i++)
+            {
+                if (DrawField(ref line, FieldBuffer[i]))
+                    break;
+            }
 
+            FieldBuffer.Clear();
+        }
+
+        static float FieldHeight(SerializedProperty field)
+        {
+            if (IsManagedReference(field, ".IStatusEffect") || IsManagedReference(field, ".IMultiplyPattern"))
+                return Line;
+            if (IsManagedReference(field, ".IMulticastPattern"))
+                return MulticastPatternAngle(field, out _) == null ? Line : Line * 2f;
+            return EditorGUI.GetPropertyHeight(field, true) + 2f;
+        }
+
+        // True when the field's value was replaced; the rest of the element is drawn on the next event.
+        static bool DrawField(ref Rect line, SerializedProperty field)
+        {
+            if (IsManagedReference(field, ".IStatusEffect"))
+                return DrawStatus(ref line, field);
+            if (IsManagedReference(field, ".IMultiplyPattern"))
+                return DrawPattern(ref line, field);
+            if (IsManagedReference(field, ".IMulticastPattern"))
+                return DrawMulticastPattern(ref line, field);
+
+            float height = EditorGUI.GetPropertyHeight(field, true);
+            EditorGUI.PropertyField(new Rect(line.x, line.y, line.width, height), field, true);
+            line.y += height + 2f;
+            return false;
+        }
+
+        static bool IsManagedReference(SerializedProperty property, string typeSuffix)
+        {
+            if (property.propertyType != SerializedPropertyType.ManagedReference)
+                return false;
+
+            string typeName = property.managedReferenceFieldTypename;
+            return typeName != null && typeName.EndsWith(typeSuffix, StringComparison.Ordinal);
+        }
+
+        static bool DrawPattern(ref Rect line, SerializedProperty property)
+        {
+            OptionCache cache = Options;
             object value = property.managedReferenceValue;
-            BuildPatternPopup(PatternOptions(), PatternOptionIndex(value), value, out string[] labels, out int current, out int optionCount);
-            int next = EditorGUI.Popup(line, "Pattern", current, labels);
-            if (next != current && next >= 0 && next < optionCount)
-                AssignPatternOption(property, next);
-            line.y += Line;
-        }
-
-        internal static void DrawPatternPopupLayout(SerializedProperty property)
-        {
-            if (property == null)
-                return;
-
-            object value = property.managedReferenceValue;
-            BuildPatternPopup(PatternOptions(), PatternOptionIndex(value), value, out string[] labels, out int current, out int optionCount);
-            int next = EditorGUILayout.Popup("Pattern", current, labels);
-            if (next != current && next >= 0 && next < optionCount)
-                AssignPatternOption(property, next);
-        }
-
-        static void DrawMulticastPattern(ref Rect line, SerializedProperty property)
-        {
-            if (property == null)
-                return;
-
-            BuildMulticastPatternPopup(property.managedReferenceValue, out string[] labels, out int current, out int optionCount);
+            int matched = PatternOptionIndex(cache.Patterns, value);
+            string[] labels = PopupLabels(cache.Patterns, cache.PatternLabels, matched, value, out int current);
             int next = EditorGUI.Popup(line, "Pattern", current, labels);
             line.y += Line;
-            if (next != current && next >= 0 && next < optionCount)
+            if (next == current || next < 0 || next >= cache.Patterns.Length)
+                return false;
+
+            AssignPatternOption(property, cache.Patterns[next]);
+            return true;
+        }
+
+        static bool DrawMulticastPattern(ref Rect line, SerializedProperty property)
+        {
+            OptionCache cache = Options;
+            object value = property.managedReferenceValue;
+            int matched = value == null ? -1 : MulticastPatternOptionIndex(cache.MulticastPatterns, value);
+            string[] labels = PopupLabels(cache.MulticastPatterns, cache.MulticastPatternLabels, matched, value, out int current);
+            int next = EditorGUI.Popup(line, "Pattern", current, labels);
+            line.y += Line;
+            if (next != current && next >= 0 && next < cache.MulticastPatterns.Length)
             {
-                AssignMulticastPatternOption(property, next);
-                return;
+                AssignMulticastPatternOption(property, cache.MulticastPatterns[next]);
+                return true;
             }
 
             SerializedProperty angle = MulticastPatternAngle(property, out string label);
             if (angle == null)
-                return;
+                return false;
             EditorGUI.PropertyField(line, angle, new GUIContent(label));
             line.y += Line;
-        }
-
-        internal static void DrawMulticastPatternLayout(SerializedProperty property)
-        {
-            if (property == null)
-                return;
-
-            BuildMulticastPatternPopup(property.managedReferenceValue, out string[] labels, out int current, out int optionCount);
-            int next = EditorGUILayout.Popup("Pattern", current, labels);
-            if (next != current && next >= 0 && next < optionCount)
-            {
-                AssignMulticastPatternOption(property, next);
-                return;
-            }
-
-            SerializedProperty angle = MulticastPatternAngle(property, out string label);
-            if (angle != null)
-                EditorGUILayout.PropertyField(angle, new GUIContent(label));
-        }
-
-        static void BuildMulticastPatternPopup(object currentValue, out string[] labels, out int current, out int optionCount)
-        {
-            PatternOption[] options = MulticastPatternOptions();
-            int matched = currentValue == null ? -1 : MulticastPatternOptionIndex(options, currentValue);
-            BuildPatternPopup(options, matched, currentValue, out labels, out current, out optionCount);
+            return false;
         }
 
         static SerializedProperty MulticastPatternAngle(SerializedProperty property, out string label)
@@ -613,88 +559,100 @@ namespace Veerdonk.ProjectileSystem
             }
         }
 
-        static void BuildPatternPopup(
-            PatternOption[] options,
-            int matched,
-            object currentValue,
-            out string[] labels,
-            out int current,
-            out int optionCount)
+        static string[] PopupLabels(PatternOption[] options, string[] labels, int matched, object currentValue, out int current)
         {
-            optionCount = options.Length;
             current = matched;
-            labels = new string[optionCount + (current < 0 ? 1 : 0)];
-            for (int i = 0; i < optionCount; i++)
-                labels[i] = options[i].Label;
             if (current >= 0)
-                return;
+                return labels;
 
+            var withCurrent = new string[labels.Length + 1];
+            Array.Copy(labels, withCurrent, labels.Length);
             string sourceName = currentValue is GridMultiplyPattern grid
                 ? grid.SourceName
                 : currentValue is GridMulticastPattern multicastGrid
                     ? multicastGrid.SourceName
                     : null;
             if (currentValue == null)
-                labels[optionCount] = "Default (Random Cone 15°)";
+                withCurrent[labels.Length] = "Default (Random Cone 15°)";
             else
-                labels[optionCount] = string.IsNullOrEmpty(sourceName) ? "Grid" : sourceName;
-            current = optionCount;
+                withCurrent[labels.Length] = string.IsNullOrEmpty(sourceName) ? "Grid" : sourceName;
+            current = options.Length;
+            return withCurrent;
         }
 
-        static void DrawStatus(ref Rect line, SerializedProperty property)
+        static bool DrawStatus(ref Rect line, SerializedProperty property)
         {
-            DrawTypePopup(ref line, property, "Status", StatusEffects(), includeNone: true);
-        }
-
-        static void DrawTypePopup(
-            ref Rect line,
-            SerializedProperty property,
-            string label,
-            Type[] types,
-            bool includeNone)
-        {
-            if (property == null)
-                return;
-
-            int offset = includeNone ? 1 : 0;
-            var labels = new string[types.Length + offset];
-            if (includeNone)
-                labels[0] = "None";
-            for (int i = 0; i < types.Length; i++)
-                labels[i + offset] = ObjectNames.NicifyVariableName(types[i].Name);
-
+            OptionCache cache = Options;
             object currentValue = property.managedReferenceValue;
-            int current = includeNone ? 0 : IndexOf(types, typeof(SquarePattern));
-            if (current < 0)
-                current = 0;
+            int current = 0;
             if (currentValue != null)
             {
-                int found = IndexOf(types, currentValue.GetType());
+                int found = Array.IndexOf(cache.Statuses, currentValue.GetType());
                 if (found >= 0)
-                    current = found + offset;
+                    current = found + 1;
             }
 
-            int next = EditorGUI.Popup(line, label, current, labels);
-            if (next != current)
-            {
-                if (includeNone && next == 0)
-                    property.managedReferenceValue = null;
-                else
-                    property.managedReferenceValue = Activator.CreateInstance(types[next - offset]);
-            }
-
+            int next = EditorGUI.Popup(line, "Status", current, cache.StatusLabels);
             line.y += Line;
+            if (next == current)
+                return false;
+
+            ModifierKitEditor.AssignStatusEffect(property, next);
+            return true;
         }
 
-        static int IndexOf(Type[] types, Type match)
+        sealed class OptionCache
         {
-            for (int i = 0; i < types.Length; i++)
-            {
-                if (types[i] == match)
-                    return i;
-            }
+            public PatternOption[] Patterns;
+            public string[] PatternLabels;
+            public PatternOption[] MulticastPatterns;
+            public string[] MulticastPatternLabels;
+            public Type[] Statuses;
+            public string[] StatusLabels;
+        }
 
-            return -1;
+        static OptionCache options;
+
+        static OptionCache Options
+        {
+            get
+            {
+                if (options != null)
+                    return options;
+
+                PatternOption[] patterns = PatternOptions();
+                PatternOption[] multicastPatterns = MulticastPatternOptions();
+                Type[] statuses = StatusEffects();
+                var statusLabels = new string[statuses.Length + 1];
+                statusLabels[0] = "None";
+                for (int i = 0; i < statuses.Length; i++)
+                    statusLabels[i + 1] = ObjectNames.NicifyVariableName(statuses[i].Name);
+
+                options = new OptionCache
+                {
+                    Patterns = patterns,
+                    PatternLabels = Labels(patterns),
+                    MulticastPatterns = multicastPatterns,
+                    MulticastPatternLabels = Labels(multicastPatterns),
+                    Statuses = statuses,
+                    StatusLabels = statusLabels
+                };
+                return options;
+            }
+        }
+
+        static string[] Labels(PatternOption[] patternOptions)
+        {
+            var labels = new string[patternOptions.Length];
+            for (int i = 0; i < patternOptions.Length; i++)
+                labels[i] = patternOptions[i].Label;
+            return labels;
+        }
+
+        [InitializeOnLoadMethod]
+        static void ForgetOptionsOnProjectChange()
+        {
+            EditorApplication.projectChanged += () => options = null;
         }
     }
 }

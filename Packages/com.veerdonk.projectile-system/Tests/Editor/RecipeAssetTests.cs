@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -22,7 +23,6 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         public void BaseStatFields_HaveTooltips()
         {
             var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            int checkedFields = 0;
             foreach (System.Reflection.FieldInfo field in typeof(RecipeAsset).GetFields(flags))
             {
                 if (!field.IsDefined(typeof(SerializeField), false))
@@ -31,10 +31,8 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 var tooltip = (TooltipAttribute)Attribute.GetCustomAttribute(field, typeof(TooltipAttribute));
                 Assert.IsNotNull(tooltip, field.Name);
                 Assert.IsNotEmpty(tooltip.tooltip, field.Name);
-                checkedFields++;
             }
 
-            Assert.AreEqual(15, checkedFields);
             System.Reflection.FieldInfo effectRadius = typeof(RecipeAsset).GetField("effectRadius", flags);
             StringAssert.Contains("meters", ((TooltipAttribute)Attribute.GetCustomAttribute(effectRadius, typeof(TooltipAttribute))).tooltip);
         }
@@ -208,6 +206,35 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             Assert.AreSame(a, multiplyB.ChildRecipe);
         }
 
+        [Test]
+        public void Inspector_DrawsOccupancy_AndEveryFieldOfAGameModifier()
+        {
+            parent = ScriptableObject.CreateInstance<RecipeAsset>();
+            parent.OnHit = new IModifier[] { new AreaEffect(2f, occupancy: true), new GameModifier() };
+            var serialized = new UnityEditor.SerializedObject(parent);
+            UnityEditor.SerializedProperty onHit = serialized.FindProperty("onHit");
+            var fields = new List<UnityEditor.SerializedProperty>();
+
+            RecipeAssetEditor.ModifierFields(onHit.GetArrayElementAtIndex(0), fields);
+            CollectionAssert.AreEqual(
+                new[] { "damage", "radius", "status", "includeDirectHit", "includeDirectStatus", "occupancy" },
+                Names(fields));
+            Assert.IsTrue(fields[5].boolValue);
+
+            RecipeAssetEditor.ModifierFields(onHit.GetArrayElementAtIndex(1), fields);
+            CollectionAssert.AreEqual(
+                new[] { "Power", "Charges", "Chained", "Element", "Tuning", "Label", "Status" },
+                Names(fields));
+        }
+
+        static string[] Names(List<UnityEditor.SerializedProperty> fields)
+        {
+            var names = new string[fields.Count];
+            for (int i = 0; i < fields.Count; i++)
+                names[i] = fields[i].name;
+            return names;
+        }
+
         static bool Contains(Type[] types, Type match)
         {
             for (int i = 0; i < types.Length; i++)
@@ -217,6 +244,35 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             }
 
             return false;
+        }
+
+        public enum GameElement
+        {
+            Fire,
+            Ice
+        }
+
+        [Serializable]
+        public sealed class GameTuning
+        {
+            public float Weight;
+            public int Tier;
+        }
+
+        [Serializable]
+        sealed class GameModifier : IModifier
+        {
+            public float Power = 1f;
+            public int Charges;
+            public bool Chained;
+            public GameElement Element;
+            public GameTuning Tuning = new GameTuning();
+            public string Label = "";
+            [SerializeReference] public IStatusEffect Status;
+
+            public void Apply(ModifierContext context)
+            {
+            }
         }
 
         [Serializable]

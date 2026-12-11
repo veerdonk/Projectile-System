@@ -293,7 +293,7 @@ namespace Veerdonk.ProjectileSystem
             if (renderer == null)
                 return;
 
-            renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * Mathf.Max(length, diameter, 2f) * 4f);
+            renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * Mathf.Max(Mathf.Max(length, diameter), 2f) * 4f);
             if (material != null)
                 renderer.sharedMaterial = material;
         }

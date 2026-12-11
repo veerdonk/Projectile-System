@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools.Constraints;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace Veerdonk.ProjectileSystem.Editor.Tests
 {
@@ -987,12 +989,16 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                     Assert.AreEqual(new TargetId(7), seen[0].TargetId);
 
                     Transform[] segments = parent.GetComponentsInChildren<Transform>(true);
+                    int found = 0;
                     for (int i = 0; i < segments.Length; i++)
                     {
                         if (segments[i].name != "BeamSegment")
                             continue;
+                        found++;
                         Assert.IsNull(segments[i].GetComponent<Collider>());
                     }
+
+                    Assert.Greater(found, 0);
                 }
             }
             finally
@@ -1032,6 +1038,42 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 points[2] = new Vector3(0.2f, 0f, 4f);
                 view.SetBeamSegments(points, 0.15f);
                 Assert.AreEqual(0.3f, SegmentDiameter(viewObject.transform), 0.03f);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void Beam_PolylineChange_DoesNotAllocate()
+        {
+            var root = new GameObject("beam-alloc");
+            try
+            {
+                var view = root.AddComponent<ProjectileView>();
+                var straight = new List<Vector3>
+                {
+                    Vector3.zero,
+                    new Vector3(0f, 0f, 2f),
+                    new Vector3(0f, 0f, 4f)
+                };
+                var bent = new List<Vector3>
+                {
+                    Vector3.zero,
+                    new Vector3(0.5f, 0f, 2f),
+                    new Vector3(1f, 0f, 4f),
+                    new Vector3(1.5f, 0f, 6f)
+                };
+                view.SetBeamSegments(straight, 0.15f);
+                view.SetBeamSegments(bent, 0.15f);
+
+                Assert.That(() =>
+                {
+                    view.SetBeamSegments(straight, 0.15f);
+                    view.SetBeamSegments(bent, 0.15f);
+                }, Is.Not.AllocatingGCMemory());
+                Assert.AreEqual(3, root.transform.childCount);
             }
             finally
             {
