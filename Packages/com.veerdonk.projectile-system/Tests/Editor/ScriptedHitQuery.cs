@@ -225,6 +225,10 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             hitTargets?.ClearIgnore(instanceId);
         }
 
+        public void ReleaseInstance(ProjectileId instanceId)
+        {
+        }
+
         public void HoldIgnore(ProjectileId instanceId)
         {
             hitTargets?.HoldIgnore(instanceId);

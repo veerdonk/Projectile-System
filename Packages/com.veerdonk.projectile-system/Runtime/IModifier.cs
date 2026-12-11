@@ -37,6 +37,16 @@ namespace Veerdonk.ProjectileSystem
 
         internal HitTargetCatalog HitTargets { get; set; }
 
+        internal ModifierContext CreateNested()
+        {
+            return new ModifierContext(pendingSpawns, HomingCatalog) { HitTargets = HitTargets };
+        }
+
+        internal void TakeRandom(ModifierContext from)
+        {
+            random = from.random;
+        }
+
         internal bool TryGetSteeringPosition(in HomingTarget target, out Vector3 position)
         {
             if (!target.IsAssigned)
