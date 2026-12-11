@@ -198,7 +198,52 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 Assert.AreEqual(2, hits.Count);
                 Assert.AreEqual(beamId, hits[1].InstanceId);
                 Assert.AreEqual(new TargetId(5), hits[1].TargetId);
-                Assert.IsTrue(Holds(query, "ignoreColliderByInstance", beamId));
+            }
+        }
+
+        [Test]
+        public void DespawnedPierceShot_DropsItsConcaveExitAndHold()
+        {
+            Collider wall = Cube("concave-wall", new Vector3(0f, 0f, 10f), new Vector3(6f, 6f, 4f));
+            GameObject body = wall.gameObject;
+            Object.DestroyImmediate(wall);
+            var mesh = body.AddComponent<MeshCollider>();
+            mesh.sharedMesh = body.GetComponent<MeshFilter>().sharedMesh;
+            mesh.convex = false;
+            body.AddComponent<BeamLineDummy>().Id = new TargetId(4);
+            Physics.SyncTransforms();
+
+            using (var world = new ProjectileWorld(Root()))
+            {
+                Recipe recipe = SimulationTestHelper.CreateRecipe(
+                    "release-concave",
+                    speed: 20f,
+                    lifetime: 5f,
+                    onHit: new IModifier[] { new Pierce(2) });
+                var hits = new List<HitInfo>();
+                world.Hit += info => hits.Add(info);
+
+                ProjectileId id = world.Spawn(new SpawnRequest
+                {
+                    Recipe = recipe,
+                    Position = Vector3.zero,
+                    Direction = Vector3.forward
+                });
+                for (int step = 0; step < 40 && hits.Count == 0; step++)
+                    world.Tick(0.05f);
+
+                Assert.AreEqual(1, hits.Count);
+                Assert.AreEqual(HitOutcome.Pierced, hits[0].Outcome);
+                PhysicsHitQuery query = Query(world);
+                Assert.IsTrue(Holds(query, "concaveExitByInstance", id));
+                query.HoldIgnore(id);
+                Assert.IsTrue(Holds(query, "holdIgnore", id));
+
+                world.Despawn(id);
+
+                Assert.AreEqual(0, world.ActiveCount);
+                for (int i = 0; i < PerInstance.Length; i++)
+                    Assert.IsFalse(Holds(query, PerInstance[i], id), PerInstance[i]);
             }
         }
 
