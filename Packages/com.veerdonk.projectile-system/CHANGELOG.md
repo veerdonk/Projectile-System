@@ -10,9 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The release workflow installs the UPM CLI by version and SHA-256 instead of running the CDN's `install.sh`, pins its actions by commit, and signs in its own job: `prepare` (version and tag check), `sign` (the only job with the signing secrets, `contents: read`), and `release` (`contents: write`, no signing secrets), which gets the signed archive as a workflow artifact. See `docs/RELEASING.md`.
-
 - The `RecipeAsset` inspector draws every serialized field of every modifier with the same field walker as the `ModifierKit` inspector, including `Occupancy` on `AreaEffect` and `GroundField` and the fields of a game's own modifiers. Fields show their own names; the hand-written labels (for example "Turn Rate (°/s)") are gone. Its pattern and status option lists are built once and rebuilt when the project changes, not on every GUI event.
-- Removed `ModifierKitEditor.PatternPopupIndex` and `ModifierKitEditor.AssignMultiplyPattern`, which nothing but tests called. Use `RecipeAssetEditor.PatternOptionIndex` and `RecipeAssetEditor.AssignPatternOption`; procedural patterns keep the same indexes.
+
+### Removed
+
+- `ModifierKitEditor.PatternPopupIndex` and `ModifierKitEditor.AssignMultiplyPattern`, which nothing but tests called. Use `RecipeAssetEditor.PatternOptionIndex` and `RecipeAssetEditor.AssignPatternOption`; procedural patterns keep the same indexes.
 
 ### Fixed
 

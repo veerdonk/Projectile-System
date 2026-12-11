@@ -45,7 +45,7 @@ SampleLab.Update
                  Burst integrate: **Arc only** — if Gravity > 0, velocity += (0,-1,0) * gravity * dt; then candidate = pos + vel * dt (Straight / Gravity <= 0 leave velocity unchanged). Hitscan does not reach this step (resolved in Spawn). Beam skips integrate (origin stays; lifetime still decrements)
                  move/hit on the same list; skip if a hit already disabled the entity
                  shield spheres first (ADR-061): the earliest inward crossing of pos → candidate by the shot's centre shortens the cast to that point
-                 IHitQuery.TryCast (ScriptedHitQuery in Edit Mode, PhysicsHitQuery in Play Mode), nearest of PhysX and published hit spheres (ADR-030)
+                 IHitQuery.TryCast (PhysicsHitQuery in a real world; ScriptedHitQuery in tests that script hits), nearest of PhysX and published hit spheres (ADR-030)
                  no contact but a shield crossing: ShieldBlocked, then Break → pool at the crossing (Expired Blocked, no OnHit / OnExpire), or Bounce → reflect velocity about the outward normal, sit just outside, fly on. The Pierce / Bounce placement past a contact is tested for a crossing as well
                  sample the instance combat stats (damage, crit chance, effect radius) onto that HitInfo; Source = Direct
                  on hit: OnHit, then Direct Hit unless AreaEffect suppressed it, then Direct StatusApplied unless suppressed

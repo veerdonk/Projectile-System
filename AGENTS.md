@@ -56,4 +56,4 @@ Prefer the Editor MCP over scene YAML or guessing compile state. Setup, the manu
 
 ## Tests
 
-Unity Test Framework is a package dependency. Edit Mode tests live in `Packages/.../Tests/Editor`, Play Mode tests (pooled views) in `Tests/Runtime`; PhysX tests run in Edit Mode, and the sample's Edit Mode tests in `Samples~/Yard/Editor`. The test classes are the inventory; no document lists them. Run via Unity Test Runner.
+Unity Test Framework is a package dependency. Edit Mode tests, PhysX tests included, live in `Packages/.../Tests/Editor`, Play Mode tests (pooled views) in `Tests/Runtime`, and the sample's Edit Mode tests in `Samples~/Yard/Editor`. The test classes are the inventory; no document lists them. Run via Unity Test Runner.

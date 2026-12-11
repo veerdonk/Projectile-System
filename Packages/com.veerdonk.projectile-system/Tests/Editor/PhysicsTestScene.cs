@@ -24,15 +24,9 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         /// <summary>A world with views, pooled under a new tracked root.</summary>
-        public ProjectileWorld World(out Transform poolRoot)
-        {
-            poolRoot = Track(new GameObject("TestPool")).transform;
-            return Track(new ProjectileWorld(poolRoot));
-        }
-
         public ProjectileWorld World()
         {
-            return World(out _);
+            return Track(new ProjectileWorld(Track(new GameObject("TestPool")).transform));
         }
 
         public GameObject Cube(Vector3 position, float scale = 1f, string name = "TestWorld")
