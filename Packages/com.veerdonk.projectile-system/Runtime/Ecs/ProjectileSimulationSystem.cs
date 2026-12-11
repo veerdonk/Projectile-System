@@ -36,16 +36,79 @@ namespace Veerdonk.ProjectileSystem
         const int OccupancyOnHit = 4;
         const int OccupancyOnExpire = 5;
 
-        readonly List<HitInfo> overlapResults = new List<HitInfo>();
-        readonly List<Vector3> beamPoints = new List<Vector3>();
-        readonly HashSet<TargetId> seenAreaTargets = new HashSet<TargetId>();
-        readonly TargetSet occupancyCurrent = new TargetSet();
+        List<HitInfo> overlapResults = new List<HitInfo>();
+        List<Vector3> beamPoints = new List<Vector3>();
+        HashSet<TargetId> seenAreaTargets = new HashSet<TargetId>();
+        TargetSet occupancyCurrent = new TargetSet();
         readonly List<int> expiringIds = new List<int>();
         readonly Dictionary<OccupancyKey, TargetSet> occupancyInside = new Dictionary<OccupancyKey, TargetSet>();
         readonly Dictionary<ProjectileId, List<OccupancyKey>> occupancyKeysByInstance = new Dictionary<ProjectileId, List<OccupancyKey>>();
         readonly Stack<List<OccupancyKey>> spareOccupancyKeys = new Stack<List<OccupancyKey>>();
+        readonly List<NestedFrame> nestedFrames = new List<NestedFrame>();
+        int nestedDepth;
 
         public SimulationBridge Bridge;
+
+        sealed class NestedFrame
+        {
+            public ModifierContext OuterContext;
+            public ModifierContext Context;
+            public List<HitInfo> OverlapResults = new List<HitInfo>();
+            public List<Vector3> BeamPoints = new List<Vector3>();
+            public HashSet<TargetId> SeenAreaTargets = new HashSet<TargetId>();
+            public TargetSet OccupancyCurrent = new TargetSet();
+            public float BeamDrawCap;
+            public bool HasPendingShieldStop;
+            public ShieldBlockInfo PendingShieldStop;
+        }
+
+        /// <summary>
+        /// Gives a Spawn made from an event handler its own modifier context and scratch, so the shot being resolved keeps
+        /// its outputs. The random stream stays shared. Pair with <see cref="ExitNested"/>.
+        /// </summary>
+        internal void EnterNested()
+        {
+            if (nestedDepth == nestedFrames.Count)
+                nestedFrames.Add(new NestedFrame());
+            NestedFrame frame = nestedFrames[nestedDepth++];
+
+            ModifierContext outer = Bridge.ModifierContext;
+            if (frame.Context == null)
+                frame.Context = outer.CreateNested();
+            frame.Context.TakeRandom(outer);
+            frame.OuterContext = outer;
+            Bridge.ModifierContext = frame.Context;
+
+            SwapScratch(frame);
+            frame.BeamDrawCap = beamDrawCap;
+            frame.HasPendingShieldStop = hasPendingShieldStop;
+            frame.PendingShieldStop = pendingShieldStop;
+        }
+
+        internal void ExitNested()
+        {
+            NestedFrame frame = nestedFrames[--nestedDepth];
+            frame.OuterContext.TakeRandom(Bridge.ModifierContext);
+            Bridge.ModifierContext = frame.OuterContext;
+            frame.OuterContext = null;
+
+            SwapScratch(frame);
+            frame.OverlapResults.Clear();
+            frame.BeamPoints.Clear();
+            frame.SeenAreaTargets.Clear();
+            frame.OccupancyCurrent.Clear();
+            beamDrawCap = frame.BeamDrawCap;
+            hasPendingShieldStop = frame.HasPendingShieldStop;
+            pendingShieldStop = frame.PendingShieldStop;
+        }
+
+        void SwapScratch(NestedFrame frame)
+        {
+            (overlapResults, frame.OverlapResults) = (frame.OverlapResults, overlapResults);
+            (beamPoints, frame.BeamPoints) = (frame.BeamPoints, beamPoints);
+            (seenAreaTargets, frame.SeenAreaTargets) = (frame.SeenAreaTargets, seenAreaTargets);
+            (occupancyCurrent, frame.OccupancyCurrent) = (frame.OccupancyCurrent, occupancyCurrent);
+        }
 
         protected override void OnUpdate()
         {

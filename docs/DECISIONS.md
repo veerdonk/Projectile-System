@@ -2,6 +2,13 @@
 
 Short ADRs. Newest first. Do not relitigate a decision in code; add a new ADR if it should change.
 
+## ADR-068 — A Spawn from an event handler runs in its own modifier context
+
+- **Date:** 2026-12-10
+- **Decision:** `IProjectileWorld.Spawn` stays synchronous everywhere: a Hitscan spawned from a handler resolves, and raises its `Hit`, before `Spawn` returns. When `Spawn` is called while the world is raising one of its events (any event, counted around every handler call), the simulation pushes a frame for the duration of that call: a second `ModifierContext` (same pending-spawn list, homing catalog, and hit-target catalog; it takes the outer random state and hands it back on exit, so the random stream is one sequence as before) and its own scratch lists (area overlap results, seen area targets, occupancy scratch, Beam points, Beam draw cap, pending shield stop), and the ground-field set swaps its overlap scratch the same way. On return the outer context and scratch are put back untouched, so the shot being resolved reads its own statuses, area and ground-field requests, `CancelDespawn`, and suppress flags. Frames are pooled per depth. A `Spawn` outside any handler takes the old path unchanged. `GroundFieldSet.Plant` pulses the field it just added by its index, not the list's last entry.
+- **Why:** Every stage starts by clearing the shared context outputs, and the shot's own outputs are read after `Hit` is raised, so a handler that spawned made a Pierce or Bounce shot despawn and lose its statuses, area hits, and ground field; a spawned shot that burst cleared the overlap list being iterated (veerdonk/Projectile-System#115, game card veerdonk/UntitledTowerGame#1227). Queuing spawns made during resolution was rejected: the game's pet command pick spawns a Hitscan and reads its `Hit` before `Spawn` returns. Snapshotting the outputs before each event was rejected as more code paths (every flush, the Beam polyline, occupancy) for the same result.
+- **Consequences:** No public API change. A spawned shot's pending children may still be flushed inside the handler's `Spawn`, as before. Only `Spawn` gets a frame: a handler that calls `Despawn` on another shot, `AimBeam`, or `Tick` still shares the resolving shot's context (the 0.2.3 guard for despawning the shot itself is unchanged).
+
 ## ADR-067 — Modifiers, statuses, and patterns are copied member-wise, not by a per-type switch
 
 - **Date:** 2026-12-08
