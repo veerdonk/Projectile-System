@@ -202,6 +202,73 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         [Test]
+        public void HitscanRetiredInsideAHandlerSpawn_IsReleasedAtTheOuterFlush()
+        {
+            Cube("target-wall", new Vector3(0f, 0f, 8f), new Vector3(6f, 6f, 1f)).gameObject
+                .AddComponent<BeamLineDummy>().Id = new TargetId(3);
+            Collider shooter = Cube("shooter", new Vector3(20f, 0f, 0f), Vector3.one * 2f);
+            Cube("far-wall", new Vector3(30f, 0f, 0f), new Vector3(1f, 6f, 6f));
+            Physics.SyncTransforms();
+
+            using (var world = new ProjectileWorld(Root()))
+            {
+                world.SetHitTarget(new TargetId(7), new Vector3(20f, 0f, 0f), 0.5f);
+                Recipe recipe = SimulationTestHelper.CreateRecipe("release-outer", speed: 20f, lifetime: 5f);
+                Recipe hitscan = SimulationTestHelper.CreateRecipe("release-nested-hitscan", speed: 20f, lifetime: 5f);
+                hitscan.Delivery = Delivery.Hitscan;
+                PhysicsHitQuery query = Query(world);
+                ProjectileId outer = default;
+                ProjectileId nested = default;
+                var expired = new List<ExpireInfo>();
+                world.Expired += info => expired.Add(info);
+                world.Hit += info =>
+                {
+                    if (info.InstanceId != outer || nested != default(ProjectileId))
+                        return;
+                    nested = world.Spawn(new SpawnRequest
+                    {
+                        Recipe = hitscan,
+                        Position = new Vector3(20f, 0f, 0f),
+                        Direction = Vector3.right,
+                        IgnoreCollider = shooter,
+                        IgnoreColliders = new[] { shooter },
+                        IgnoreTargetSet = true,
+                        IgnoreTarget = new TargetId(7)
+                    });
+
+                    Assert.IsTrue(expired.Exists(e => e.InstanceId == nested));
+                    Assert.IsTrue(Holds(query, "ignoreColliderByInstance", nested));
+                    Assert.IsTrue(((IDictionary)Collection(query, "ignoreSetByInstance")).Contains(nested));
+                    Assert.IsTrue(((IDictionary)Catalog(world, "shooters")).Contains(nested));
+                };
+
+                outer = world.Spawn(new SpawnRequest
+                {
+                    Recipe = recipe,
+                    Position = Vector3.zero,
+                    Direction = Vector3.forward
+                });
+                for (int step = 0; step < 40 && nested == default(ProjectileId); step++)
+                    world.Tick(0.05f);
+
+                Assert.AreNotEqual(default(ProjectileId), nested);
+                for (int i = 0; i < PerInstance.Length; i++)
+                    Assert.IsFalse(Holds(query, PerInstance[i], nested), PerInstance[i]);
+                Assert.IsFalse(((IDictionary)Collection(query, "ignoreSetByInstance")).Contains(nested));
+                Assert.IsFalse(((IDictionary)Catalog(world, "shooters")).Contains(nested));
+                Assert.IsFalse(((IDictionary)Catalog(world, "ignored")).Contains(nested));
+            }
+        }
+
+        static object Catalog(ProjectileWorld world, string name)
+        {
+            object catalog = typeof(ProjectileWorld).GetField("hitTargets", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world);
+            FieldInfo field = catalog.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.IsNotNull(field, name);
+            return field.GetValue(catalog);
+        }
+
+        [Test]
         public void DespawnedPierceShot_DropsItsConcaveExitAndHold()
         {
             Collider wall = Cube("concave-wall", new Vector3(0f, 0f, 10f), new Vector3(6f, 6f, 4f));

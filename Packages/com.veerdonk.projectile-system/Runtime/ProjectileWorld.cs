@@ -32,6 +32,8 @@ namespace Veerdonk.ProjectileSystem
         EntityQuery liveQuery;
         int nextId = 1;
         int pendingHead;
+        int pendingFloor = -1;
+        int raising;
         LayerMask hitLayers = ~0;
         bool disposed;
 
@@ -77,12 +79,12 @@ namespace Veerdonk.ProjectileSystem
                 this.hitQuery,
                 createViews,
                 poolParent,
-                info => Hit?.Invoke(info),
-                info => StatusApplied?.Invoke(info),
+                info => Raise(Hit, info),
+                info => Raise(StatusApplied, info),
                 groundFieldViewFactory,
-                info => GroundFieldPlanted?.Invoke(info),
-                info => GroundFieldPulsed?.Invoke(info),
-                info => GroundFieldEnded?.Invoke(info));
+                info => Raise(GroundFieldPlanted, info),
+                info => Raise(GroundFieldPulsed, info),
+                info => Raise(GroundFieldEnded, info));
             ecsWorld = new World("ProjectileSimulation");
             pool = new ProjectilePool(ecsWorld, poolParent, createViews, viewFactory);
 
@@ -104,14 +106,14 @@ namespace Veerdonk.ProjectileSystem
                 Recipes = recipes,
                 Pool = pool,
                 ModifierContext = modifierContext,
-                Hit = info => Hit?.Invoke(info),
-                Expired = info => Expired?.Invoke(info),
-                HomingLocked = info => HomingLocked?.Invoke(info),
-                StatusApplied = info => StatusApplied?.Invoke(info),
-                AreaBurst = info => AreaBurst?.Invoke(info),
+                Hit = info => Raise(Hit, info),
+                Expired = info => Raise(Expired, info),
+                HomingLocked = info => Raise(HomingLocked, info),
+                StatusApplied = info => Raise(StatusApplied, info),
+                AreaBurst = info => Raise(AreaBurst, info),
                 GroundFields = groundFields,
                 Shields = shields,
-                ShieldBlocked = info => ShieldBlocked?.Invoke(info)
+                ShieldBlocked = info => Raise(ShieldBlocked, info)
             };
             simulation.Bridge = bridge;
         }
@@ -198,9 +200,51 @@ namespace Veerdonk.ProjectileSystem
         public ProjectileId Spawn(in SpawnRequest request)
         {
             ThrowIfDisposed();
-            ProjectileId id = SpawnCore(request);
-            FlushPendingSpawns();
-            return id;
+            if (raising == 0)
+            {
+                ProjectileId id = SpawnCore(request);
+                FlushPendingSpawns();
+                return id;
+            }
+
+            simulation.EnterNested();
+            groundFields.EnterNested();
+            int outerHead = pendingHead;
+            int outerFloor = pendingFloor;
+            int floor = pendingSpawns.Count;
+            pendingHead = floor;
+            pendingFloor = floor;
+            try
+            {
+                ProjectileId id = SpawnCore(request);
+                FlushPendingSpawns();
+                return id;
+            }
+            finally
+            {
+                if (pendingSpawns.Count > floor)
+                    pendingSpawns.RemoveRange(floor, pendingSpawns.Count - floor);
+                pendingHead = outerHead;
+                pendingFloor = outerFloor;
+                groundFields.ExitNested();
+                simulation.ExitNested();
+            }
+        }
+
+        void Raise<T>(Action<T> handler, T info)
+        {
+            if (handler == null)
+                return;
+
+            raising++;
+            try
+            {
+                handler(info);
+            }
+            finally
+            {
+                raising--;
+            }
         }
 
         /// <inheritdoc />
@@ -745,7 +789,7 @@ namespace Veerdonk.ProjectileSystem
             hitQuery.SetIgnoreSet(id, request.IgnoreColliders);
             if (request.IgnoreTargetSet)
                 hitTargets.SetShooter(id, request.IgnoreTarget);
-            Spawned?.Invoke(new SpawnInfo
+            Raise(Spawned, new SpawnInfo
             {
                 InstanceId = id,
                 ParentId = request.ParentId,
@@ -756,7 +800,7 @@ namespace Veerdonk.ProjectileSystem
             });
             if (request.HomingTarget.IsAssigned)
             {
-                HomingLocked?.Invoke(new HomingLockInfo
+                Raise(HomingLocked, new HomingLockInfo
                 {
                     InstanceId = id,
                     TargetId = request.HomingTarget.Id,
@@ -789,12 +833,22 @@ namespace Veerdonk.ProjectileSystem
 
         void FlushPendingSpawns()
         {
-            // The head is shared, so a flush nested in a spawn handler carries on where this one stopped.
+            // The head is shared, so a flush started from a handler (a nested Spawn, Despawn, or Tick) carries on where
+            // this one stopped. Inside a nested Spawn the queue below its floor belongs to the outer flush: drain only
+            // above it, and leave retired ids for the outermost flush.
             while (pendingHead < pendingSpawns.Count)
             {
                 SpawnRequest request = pendingSpawns[pendingHead];
                 pendingHead++;
                 SpawnCore(request);
+            }
+
+            if (pendingFloor >= 0)
+            {
+                if (pendingSpawns.Count > pendingFloor)
+                    pendingSpawns.RemoveRange(pendingFloor, pendingSpawns.Count - pendingFloor);
+                pendingHead = pendingFloor;
+                return;
             }
 
             pendingSpawns.Clear();
