@@ -149,11 +149,16 @@ namespace Veerdonk.ProjectileSystem
 
         public void ClearIgnore(ProjectileId instanceId)
         {
+            ReleaseInstance(instanceId);
+            HitTargets?.ClearIgnore(instanceId);
+        }
+
+        public void ReleaseInstance(ProjectileId instanceId)
+        {
             ignoreColliderByInstance.Remove(instanceId);
             pierceContactByInstance.Remove(instanceId);
             concaveExitByInstance.Remove(instanceId);
             holdIgnore.Remove(instanceId);
-            HitTargets?.ClearIgnore(instanceId);
         }
 
         public void HoldIgnore(ProjectileId instanceId)

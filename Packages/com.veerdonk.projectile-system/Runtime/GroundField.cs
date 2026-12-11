@@ -291,8 +291,10 @@ namespace Veerdonk.ProjectileSystem
         readonly List<LiveField> fields = new List<LiveField>();
         readonly Dictionary<string, Stack<ProjectileView>> viewPools = new Dictionary<string, Stack<ProjectileView>>();
         readonly List<ProjectileView> allViews = new List<ProjectileView>();
-        readonly List<HitInfo> overlapResults = new List<HitInfo>();
-        readonly TargetSet seenTargets = new TargetSet();
+        List<HitInfo> overlapResults = new List<HitInfo>();
+        TargetSet seenTargets = new TargetSet();
+        readonly List<(List<HitInfo> results, TargetSet seen)> nestedScratch = new List<(List<HitInfo>, TargetSet)>();
+        int nestedDepth;
         readonly GroundFieldShapeMeshes shapeMeshes = new GroundFieldShapeMeshes();
         int nextFieldId = 1;
         bool disposed;
@@ -363,12 +365,39 @@ namespace Veerdonk.ProjectileSystem
             if (createViews)
                 field.View = RentView(disk, request.PresentationId);
 
+            int index = fields.Count;
             fields.Add(field);
             planted?.Invoke(ToInfo(field, GroundFieldEndReason.Expired));
+            if (index >= fields.Count || fields[index].FieldId != field.FieldId)
+                return;
             if (request.Occupancy)
-                UpdateOccupancy(fields[fields.Count - 1]);
-            else if (fields[fields.Count - 1].IntervalSeconds > 0f)
-                Pulse(fields[fields.Count - 1]);
+                UpdateOccupancy(fields[index]);
+            else if (fields[index].IntervalSeconds > 0f)
+                Pulse(fields[index]);
+        }
+
+        /// <summary>Gives a Spawn made from an event handler its own overlap scratch. Pair with <see cref="ExitNested"/>.</summary>
+        public void EnterNested()
+        {
+            if (nestedDepth == nestedScratch.Count)
+                nestedScratch.Add((new List<HitInfo>(), new TargetSet()));
+            SwapScratch(nestedDepth++);
+        }
+
+        public void ExitNested()
+        {
+            int depth = --nestedDepth;
+            SwapScratch(depth);
+            nestedScratch[depth].results.Clear();
+            nestedScratch[depth].seen.Clear();
+        }
+
+        void SwapScratch(int depth)
+        {
+            (List<HitInfo> results, TargetSet seen) spare = nestedScratch[depth];
+            nestedScratch[depth] = (overlapResults, seenTargets);
+            overlapResults = spare.results;
+            seenTargets = spare.seen;
         }
 
         public void ClearPlantedThisTick()

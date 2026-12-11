@@ -60,6 +60,12 @@ namespace Veerdonk.ProjectileSystem
         void ClearIgnore(ProjectileId instanceId);
 
         /// <summary>
+        /// Drops every per-instance entry (collider skip, pierce contact, concave exit, hold) once the instance has retired.
+        /// Unlike <see cref="ClearIgnore"/>, it leaves the hit-target catalog and the ignore set alone.
+        /// </summary>
+        void ReleaseInstance(ProjectileId instanceId);
+
+        /// <summary>
         /// The next cast keeps the current skip even if the body has left the surface.
         /// Used so a beam does not immediately hit the same wall or dummy again.
         /// </summary>
