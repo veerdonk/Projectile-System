@@ -46,7 +46,8 @@ Do these in order. Step 5 must merge before the first signed version reaches `ma
 
 Unchanged: bump `package.json`, date the `CHANGELOG.md` section, merge to `main`. Never move or delete a released tag.
 
-## If signing fails
+## If a run fails
 
 - The run fails in the `sign` job (**Install Unity UPM CLI** or **Sign package**): for the install step, a checksum mismatch means the zip at the pinned version changed; do not raise the checksum without checking it as above. For the sign step, check the three secrets and the signer role. Delete nothing; fix the cause and use **Re-run failed jobs**, which reruns `sign` and then `release` (the tag does not exist yet).
+- The run fails in the `release` job (**Download signed archive** or **Create GitHub Release**): use **Re-run failed jobs**. It reruns `release` alone and downloads the `signed-package` artifact that `sign` already uploaded, so nothing is signed again. The tag is created by `gh release create`, the last step of `release`, so no tag exists until that step succeeds. If the artifact has expired (90 days by default), rerun all jobs instead.
 - The run warns that secrets are missing: the release has no asset, and OpenUPM will not publish it. Add the secrets, run the workflow with **sign_only** on `main`, download the `signed-package` artifact, unzip it, and attach the `.tgz` to the existing release with `gh release upload v{version} <file>.tgz`. OpenUPM retries a release without an asset for up to 3 days, so do this within that window. Do not delete the tag.
