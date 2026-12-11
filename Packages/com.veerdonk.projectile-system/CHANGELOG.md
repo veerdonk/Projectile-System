@@ -18,13 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A Beam view no longer allocates when its polyline changes. Each segment's bounds used the `params` overload of `Mathf.Max`, which allocated an array per segment.
-
-### Fixed
-
 - A retired shot leaves no per-shot entry in the world's hit query (its collider skip, pierce contact, concave exit, and Beam hold). These used to stay for the life of the world, one or two per shot that ended on a collider or retired before clearing its `IgnoreCollider`. Live shots keep theirs; hits and events are unchanged.
 - A `Spawn` called from a `Hit`, `StatusApplied`, `AreaBurst`, or any other world event handler no longer changes the shot being resolved: it keeps its statuses, area hits, ground fields, `HitInfo.Outcome`, and Pierce or Bounce continuation, and raises them in the same order. It used to lose them and despawn. Children the shot queued in that stage (`Multiply`, `Multicast`, `RequestSpawn`) now spawn after its own events instead of inside the handler's `Spawn`. `Spawn` stays synchronous; a Hitscan spawned from a handler still raises its `Hit` before `Spawn` returns (ADR-068).
 - **Behavior change:** a `Spawn` from a handler spawns only that shot and what it queues. A `Spawn` from a `Spawned` handler during a flush no longer spawns the rest of the queue first; the rest follows in queue order once the handler returns. A shot that retires inside a handler's `Spawn` has its hit-query and target entries released at the next flush (the end of the `Tick`, `Spawn`, or `Despawn` that raised the event; after an `AimBeam` handler, the next `Tick`).
+- A Beam view no longer allocates when its polyline changes. Each segment's bounds used the `params` overload of `Mathf.Max`, which allocated an array per segment.
 
 ### Tests
 
