@@ -11,7 +11,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-package
@@ -20,15 +20,21 @@ concurrency:
 env:
   PACKAGE_DIR: Packages/com.veerdonk.projectile-system
   DIST_DIR: ${{ github.workspace }}/dist
+  UPM_CLI_VERSION: v10.0.1
+  UPM_CLI_SHA256: e755bba086b0ad3ea009f1c4826dbadf1ad20973fdd0488acfce97e1f835a597
+  ARTIFACT_NAME: signed-package
 
 jobs:
-  release:
+  prepare:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.pkg.outputs.version }}
+      tag: ${{ steps.pkg.outputs.tag }}
+      release: ${{ steps.check.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Read package version
         id: pkg
@@ -47,17 +53,29 @@ jobs:
           tag="${{ steps.pkg.outputs.tag }}"
           if [[ "${{ inputs.sign_only }}" == "true" ]]; then
             echo "Sign-only run; no release."
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
           elif git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
             echo "Tag ${tag} already exists; skipping release."
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
           fi
+
+  sign:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true' || inputs.sign_only
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.signing.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Check signing secrets
         id: signing
-        if: steps.check.outputs.exists == 'false' || inputs.sign_only
         env:
           UPM_SERVICE_ACCOUNT_KEY_ID: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_ID }}
           UPM_SERVICE_ACCOUNT_KEY_SECRET: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_SECRET }}
@@ -76,9 +94,25 @@ jobs:
       - name: Install Unity UPM CLI
         if: steps.signing.outputs.enabled == 'true'
         run: |
-          curl -fsSL https://cdn.packages.unity.com/upm-cli/install.sh -o "$RUNNER_TEMP/upm-install.sh"
-          bash "$RUNNER_TEMP/upm-install.sh"
-          echo "$HOME/.upm/bin" >> "$GITHUB_PATH"
+          download="$RUNNER_TEMP/upm-cli"
+          mkdir -p "$download"
+          zip="$download/upm-linux-x64.zip"
+          curl -fsSL "https://cdn.packages.unity.com/upm-cli/releases/${UPM_CLI_VERSION}/upm-linux-x64.zip" -o "$zip"
+          echo "${UPM_CLI_SHA256}  ${zip}" | sha256sum --check --strict
+
+          install_dir="$HOME/.upm/bin"
+          mkdir -p "$install_dir"
+          unzip -q "$zip" -d "$download/extracted"
+          binary=$(find "$download/extracted" -type f -name UnityPackageManager | head -n 1)
+          if [[ -z "$binary" ]]; then
+            echo "::error::UnityPackageManager not found in upm-linux-x64.zip ${UPM_CLI_VERSION}."
+            exit 1
+          fi
+          cp -r "$(dirname "$binary")"/. "$install_dir/"
+          chmod +x "$install_dir/UnityPackageManager"
+          printf '#!/bin/sh\nexec "$(dirname "$0")/UnityPackageManager" "$@"\n' > "$install_dir/upm"
+          chmod +x "$install_dir/upm"
+          echo "$install_dir" >> "$GITHUB_PATH"
 
       - name: Sign package
         id: sign
@@ -87,6 +121,7 @@ jobs:
           UPM_SERVICE_ACCOUNT_KEY_ID: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_ID }}
           UPM_SERVICE_ACCOUNT_KEY_SECRET: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_SECRET }}
           UPM_ORG_ID: ${{ secrets.UPM_ORG_ID }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           upm --version
           mkdir -p "$DIST_DIR"
@@ -105,7 +140,7 @@ jobs:
           grep -qx 'package/.attestation.p7m' <<< "$entries" || { echo "::error::Archive has no signature (package/.attestation.p7m)."; exit 1; }
 
           packed=$(tar -xOzf "$archive" package/package.json | jq -r '.name + "@" + .version')
-          expected="$(jq -r .name "$PACKAGE_DIR/package.json")@${{ steps.pkg.outputs.version }}"
+          expected="$(jq -r .name "$PACKAGE_DIR/package.json")@${VERSION}"
           if [[ "$packed" != "$expected" ]]; then
             echo "::error::Signed archive is $packed, expected $expected."
             exit 1
@@ -114,37 +149,65 @@ jobs:
           echo "Signed $(basename "$archive") ($packed)"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
-      - name: Upload signed archive (sign-only run)
-        if: inputs.sign_only
-        uses: actions/upload-artifact@v4
+      - name: Upload signed archive
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: signed-package
+          name: ${{ env.ARTIFACT_NAME }}
           path: ${{ steps.sign.outputs.archive }}
           if-no-files-found: error
 
+  release:
+    needs: [prepare, sign]
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Download signed archive
+        if: needs.sign.outputs.signed == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.DIST_DIR }}
+
       - name: Create GitHub Release
-        if: steps.check.outputs.exists == 'false'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SIGNED: ${{ needs.sign.outputs.signed }}
         run: |
-          tag="${{ steps.pkg.outputs.tag }}"
-          version="${{ steps.pkg.outputs.version }}"
-          archive="${{ steps.sign.outputs.archive }}"
+          archive=""
+          if [[ "$SIGNED" == "true" ]]; then
+            shopt -s nullglob
+            archives=("$DIST_DIR"/*.tgz "$DIST_DIR"/*.tar.gz)
+            if [[ "${#archives[@]}" -ne 1 ]]; then
+              echo "::error::Expected one signed archive in $DIST_DIR, found ${#archives[@]}."
+              exit 1
+            fi
+            archive="${archives[0]}"
+          fi
           changelog="$PACKAGE_DIR/CHANGELOG.md"
           notes=$(mktemp)
           if [[ -f "$changelog" ]]; then
-            awk -v ver="$version" '
+            awk -v ver="$VERSION" '
               $0 ~ "^## \\[" ver "\\]" { grab=1; print; next }
               grab && /^## / { exit }
               grab { print }
             ' "$changelog" > "$notes"
           fi
-          previous=$(git tag -l 'v*' --sort=-v:refname | awk -v t="$tag" '$0 != t { print; exit }')
-          args=(release create "$tag")
+          previous=$(git tag -l 'v*' --sort=-v:refname | awk -v t="$TAG" '$0 != t { print; exit }')
+          args=(release create "$TAG")
           if [[ -n "$archive" ]]; then
             args+=("$archive")
           fi
-          args+=(--title "$tag" --target "${{ github.sha }}" --generate-notes)
+          args+=(--title "$TAG" --target "${{ github.sha }}" --generate-notes)
           if [[ -n "$previous" ]]; then
             args+=(--notes-start-tag "$previous")
           fi

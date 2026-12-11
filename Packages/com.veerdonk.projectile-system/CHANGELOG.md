@@ -5,6 +5,16 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The release workflow installs the UPM CLI by version and SHA-256 instead of running the CDN's `install.sh`, pins its actions by commit, and signs in its own job: `prepare` (version and tag check), `sign` (the only job with the signing secrets, `contents: read`), and `release` (`contents: write`, no signing secrets), which gets the signed archive as a workflow artifact. See `docs/RELEASING.md`.
+
+### Tests
+
+- Edit Mode tests for which hit wins between a collider and a published hit target on the real `PhysicsHitQuery`: a nearer wall, a nearer volume, equal travel (the wall), a shot spawned inside a wall with a volume just ahead (the wall), and a Pierce shot through a volume into a wall.
+
 ## [0.2.24] - 2026-12-08
 
 ### Changed
