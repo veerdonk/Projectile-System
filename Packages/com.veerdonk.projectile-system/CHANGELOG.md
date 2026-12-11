@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A retired shot leaves no per-shot entry in the world's hit query (its collider skip, pierce contact, concave exit, and Beam hold). These used to stay for the life of the world, one or two per shot that ended on a collider or retired before clearing its `IgnoreCollider`. Live shots keep theirs; hits and events are unchanged.
-- A `Spawn` called from a `Hit`, `StatusApplied`, `AreaBurst`, or any other world event handler no longer changes the shot being resolved: it keeps its statuses, area hits, ground fields, `HitInfo.Outcome`, and Pierce or Bounce continuation, and raises the same events in the same order. It used to lose them and despawn. `Spawn` stays synchronous; a Hitscan spawned from a handler still raises its `Hit` before `Spawn` returns (ADR-068).
+- A `Spawn` called from a `Hit`, `StatusApplied`, `AreaBurst`, or any other world event handler no longer changes the shot being resolved: it keeps its statuses, area hits, ground fields, `HitInfo.Outcome`, and Pierce or Bounce continuation, and raises them in the same order. It used to lose them and despawn. Children the shot already queued in that stage (`Multiply`, `Multicast`, `RequestSpawn`) are still spawned inside the handler's `Spawn`, as before. `Spawn` stays synchronous; a Hitscan spawned from a handler still raises its `Hit` before `Spawn` returns (ADR-068).
 
 ## [0.2.24] - 2026-12-08
 
