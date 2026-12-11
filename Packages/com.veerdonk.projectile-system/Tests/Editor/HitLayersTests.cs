@@ -1,49 +1,41 @@
-using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace Veerdonk.ProjectileSystem.Tests
+namespace Veerdonk.ProjectileSystem.Editor.Tests
 {
-    public sealed class HitLayersPlayModeTests
+    public sealed class HitLayersTests
     {
         const float Step = 1f / 60f;
         const int DebrisLayer = 2;
         const int EverythingButDebris = ~(1 << DebrisLayer);
-        readonly List<Object> spawned = new List<Object>();
         readonly List<HitInfo> hits = new List<HitInfo>();
+        PhysicsTestScene scene;
         ProjectileWorld world;
 
         [SetUp]
         public void SetUp()
         {
+            scene = new PhysicsTestScene();
             hits.Clear();
-            GameObject poolRoot = Track(new GameObject("TestPool"));
-            world = new ProjectileWorld(poolRoot.transform);
+            world = scene.World();
             world.Hit += hits.Add;
         }
 
         [TearDown]
         public void TearDown()
         {
-            world?.Dispose();
+            scene.Dispose();
             world = null;
-            for (int i = 0; i < spawned.Count; i++)
-            {
-                if (spawned[i] != null)
-                    Object.Destroy(spawned[i]);
-            }
-
-            spawned.Clear();
         }
 
-        [UnityTest]
-        public IEnumerator Default_IsEveryLayer_AndHitsAColliderOnAnyLayer()
+        [Test]
+        public void Default_IsEveryLayer_AndHitsAColliderOnAnyLayer()
         {
             Cube(new Vector3(0f, 0f, 3f), DebrisLayer);
             Recipe recipe = Shot("layers-default");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Assert.AreEqual(~0, world.HitLayers.value);
             Fire(recipe);
@@ -55,13 +47,13 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator StraightShot_PassesAColliderOutsideTheMask_AndHitsTheNextOne()
+        [Test]
+        public void StraightShot_PassesAColliderOutsideTheMask_AndHitsTheNextOne()
         {
             Cube(new Vector3(0f, 0f, 3f), DebrisLayer);
             Cube(new Vector3(0f, 0f, 8f), 0);
             Recipe recipe = Shot("layers-straight");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.HitLayers = EverythingButDebris;
             Assert.AreEqual(EverythingButDebris, world.HitLayers.value);
@@ -74,13 +66,13 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator ShotSpawnedInsideAColliderOutsideTheMask_IsNotStopped()
+        [Test]
+        public void ShotSpawnedInsideAColliderOutsideTheMask_IsNotStopped()
         {
             Cube(new Vector3(0f, 0f, 0f), DebrisLayer);
             Cube(new Vector3(0f, 0f, 8f), 0);
             Recipe recipe = Shot("layers-inside");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.HitLayers = EverythingButDebris;
             Fire(recipe);
@@ -91,13 +83,13 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator MaskSetWhileAShotFlies_AppliesToThatShot()
+        [Test]
+        public void MaskSetWhileAShotFlies_AppliesToThatShot()
         {
             Cube(new Vector3(0f, 0f, 6f), DebrisLayer);
             Cube(new Vector3(0f, 0f, 12f), 0);
             Recipe recipe = Shot("layers-live");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Fire(recipe);
             world.Tick(Step);
@@ -109,8 +101,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Pierce_SkipsCollidersOutsideTheMask()
+        [Test]
+        public void Pierce_SkipsCollidersOutsideTheMask()
         {
             Cube(new Vector3(0f, 0f, 3f), DebrisLayer);
             Dummy(new Vector3(0f, 0f, 6f), 0, 1);
@@ -119,7 +111,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe recipe = Shot("layers-pierce");
             recipe.OnHit = new IModifier[] { new Pierce(1) };
             world.Prewarm(recipe, 1);
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.HitLayers = EverythingButDebris;
             Fire(recipe);
@@ -132,8 +124,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Bounce_SkipsCollidersOutsideTheMask()
+        [Test]
+        public void Bounce_SkipsCollidersOutsideTheMask()
         {
             Cube(new Vector3(0f, 0f, 3f), DebrisLayer);
             Cube(new Vector3(0f, 0f, 8f), 0);
@@ -142,7 +134,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe recipe = Shot("layers-bounce");
             recipe.OnHit = new IModifier[] { new Bounce(1) };
             world.Prewarm(recipe, 1);
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.HitLayers = EverythingButDebris;
             Fire(recipe);
@@ -157,8 +149,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Hitscan_PassesAColliderOutsideTheMask()
+        [Test]
+        public void Hitscan_PassesAColliderOutsideTheMask()
         {
             Cube(new Vector3(0f, 0f, 3f), DebrisLayer);
             Dummy(new Vector3(0f, 0f, 8f), 0, 7);
@@ -166,7 +158,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             recipe.Delivery = Delivery.Hitscan;
             recipe.MaxRange = 30f;
             world.Prewarm(recipe, 1);
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.HitLayers = EverythingButDebris;
             Fire(recipe);
@@ -176,8 +168,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Beam_PassesAColliderOutsideTheMask()
+        [Test]
+        public void Beam_PassesAColliderOutsideTheMask()
         {
             Cube(new Vector3(0f, 0f, 3f), DebrisLayer);
             Dummy(new Vector3(0f, 0f, 8f), 0, 7);
@@ -186,7 +178,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             recipe.MaxRange = 30f;
             recipe.LifetimeSeconds = 1f;
             world.Prewarm(recipe, 1);
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.HitLayers = EverythingButDebris;
             ProjectileId id = Fire(recipe);
@@ -197,8 +189,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator AreaBurst_SkipsTargetsOutsideTheMask()
+        [Test]
+        public void AreaBurst_SkipsTargetsOutsideTheMask()
         {
             Dummy(new Vector3(1.5f, 0f, 0f), DebrisLayer, 1);
             Dummy(new Vector3(-1.5f, 0f, 0f), 0, 2);
@@ -207,7 +199,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             recipe.EffectRadius = 3f;
             recipe.OnExpire = new IModifier[] { new AreaEffect(3f) };
             world.Prewarm(recipe, 1);
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.Despawn(Fire(recipe));
             CollectionAssert.AreEquivalent(new[] { new TargetId(1), new TargetId(2) }, AreaTargets());
@@ -220,8 +212,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Occupancy_RaisesExit_WhenTheTargetsLayerIsMaskedOut()
+        [Test]
+        public void Occupancy_RaisesExit_WhenTheTargetsLayerIsMaskedOut()
         {
             Dummy(new Vector3(1.5f, 0f, 0f), DebrisLayer, 1);
             Recipe recipe = Shot("layers-occupancy");
@@ -229,7 +221,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             recipe.EffectRadius = 3f;
             recipe.OnTick = new IModifier[] { new AreaEffect(3f, occupancy: true) };
             world.Prewarm(recipe, 1);
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Fire(recipe);
             world.Tick(Step);
@@ -246,8 +238,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator GroundFieldPulse_SkipsTargetsOutsideTheMask_FromTheNextPulse()
+        [Test]
+        public void GroundFieldPulse_SkipsTargetsOutsideTheMask_FromTheNextPulse()
         {
             Dummy(new Vector3(1.5f, 0.5f, 0f), DebrisLayer, 1);
             Dummy(new Vector3(-1.5f, 0.5f, 0f), 0, 2);
@@ -255,7 +247,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             recipe.Speed = 0f;
             recipe.OnExpire = new IModifier[] { new GroundField(3f, 5f, 1f, intervalSeconds: 0.5f) };
             world.Prewarm(recipe, 1);
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.Despawn(Fire(recipe));
             CollectionAssert.AreEquivalent(new[] { new TargetId(1), new TargetId(2) }, AreaTargets());
@@ -269,13 +261,13 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator PredictPath_PassesAColliderOutsideTheMask()
+        [Test]
+        public void PredictPath_PassesAColliderOutsideTheMask()
         {
             Cube(new Vector3(0f, 0f, 3f), DebrisLayer);
             Cube(new Vector3(0f, 0f, 8f), 0);
             Recipe recipe = Shot("layers-predict");
-            yield return Settle();
+            PhysicsTestScene.Settle();
             var request = new SpawnRequest { Recipe = recipe, Position = Vector3.zero, Direction = Vector3.forward };
             var settings = new PathPrediction { StepSeconds = Step };
             var points = new List<Vector3>();
@@ -290,13 +282,13 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator EmptyMask_StillHitsPublishedTargets_ButNoCollider()
+        [Test]
+        public void EmptyMask_StillHitsPublishedTargets_ButNoCollider()
         {
             Cube(new Vector3(0f, 0f, 3f), 0);
             world.SetHitTarget(new TargetId(9), new Vector3(0f, 0f, 8f), 0.5f);
             Recipe recipe = Shot("layers-published");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.HitLayers = 0;
             Fire(recipe);
@@ -344,16 +336,9 @@ namespace Veerdonk.ProjectileSystem.Tests
             return ids;
         }
 
-        static IEnumerator Settle()
-        {
-            Physics.SyncTransforms();
-            yield return null;
-            Physics.SyncTransforms();
-        }
-
         GameObject Cube(Vector3 position, int layer)
         {
-            GameObject cube = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            GameObject cube = scene.Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
             cube.transform.position = position;
             cube.layer = layer;
             return cube;
@@ -362,17 +347,6 @@ namespace Veerdonk.ProjectileSystem.Tests
         void Dummy(Vector3 position, int layer, int targetId)
         {
             Cube(position, layer).AddComponent<TestDamageable>().TargetId = new TargetId(targetId);
-        }
-
-        T Track<T>(T obj) where T : Object
-        {
-            spawned.Add(obj);
-            return obj;
-        }
-
-        sealed class TestDamageable : MonoBehaviour, IDamageable
-        {
-            public TargetId TargetId { get; set; }
         }
     }
 }

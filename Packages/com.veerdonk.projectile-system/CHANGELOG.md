@@ -10,15 +10,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The release workflow installs the UPM CLI by version and SHA-256 instead of running the CDN's `install.sh`, pins its actions by commit, and signs in its own job: `prepare` (version and tag check), `sign` (the only job with the signing secrets, `contents: read`), and `release` (`contents: write`, no signing secrets), which gets the signed archive as a workflow artifact. See `docs/RELEASING.md`.
+- The `RecipeAsset` inspector draws every serialized field of every modifier with the same field walker as the `ModifierKit` inspector, including `Occupancy` on `AreaEffect` and `GroundField` and the fields of a game's own modifiers. Fields show their own names; the hand-written labels (for example "Turn Rate (°/s)") are gone. Its pattern and status option lists are built once and rebuilt when the project changes, not on every GUI event.
+
+### Removed
+
+- `ModifierKitEditor.PatternPopupIndex` and `ModifierKitEditor.AssignMultiplyPattern`, which nothing but tests called. Use `RecipeAssetEditor.PatternOptionIndex` and `RecipeAssetEditor.AssignPatternOption`; procedural patterns keep the same indexes.
 
 ### Fixed
 
 - A retired shot leaves no per-shot entry in the world's hit query (its collider skip, pierce contact, concave exit, and Beam hold). These used to stay for the life of the world, one or two per shot that ended on a collider or retired before clearing its `IgnoreCollider`. Live shots keep theirs; hits and events are unchanged.
 - A `Spawn` called from a `Hit`, `StatusApplied`, `AreaBurst`, or any other world event handler no longer changes the shot being resolved: it keeps its statuses, area hits, ground fields, `HitInfo.Outcome`, and Pierce or Bounce continuation, and raises them in the same order. It used to lose them and despawn. Children the shot queued in that stage (`Multiply`, `Multicast`, `RequestSpawn`) now spawn after its own events instead of inside the handler's `Spawn`. `Spawn` stays synchronous; a Hitscan spawned from a handler still raises its `Hit` before `Spawn` returns (ADR-068).
 - **Behavior change:** a `Spawn` from a handler spawns only that shot and what it queues. A `Spawn` from a `Spawned` handler during a flush no longer spawns the rest of the queue first; the rest follows in queue order once the handler returns. A shot that retires inside a handler's `Spawn` has its hit-query and target entries released at the next flush (the end of the `Tick`, `Spawn`, or `Despawn` that raised the event; after an `AimBeam` handler, the next `Tick`).
+- A Beam view no longer allocates when its polyline changes. Each segment's bounds used the `params` overload of `Mathf.Max`, which allocated an array per segment.
 
 ### Tests
 
+- The physics fixtures (hits, concave colliders, hit layers, ignored colliders, path prediction, query buffer growth, ground-field shapes) run in Edit Mode and share one `PhysicsTestScene` set-up and tear-down. Play Mode keeps the view and pool fixtures, which share `PlayModeScene`.
+- A Beam polyline allocation test; the presentation-collider test asserts that it found a segment; the base-stat tooltip test no longer pins the field count.
 - Edit Mode tests for which hit wins between a collider and a published hit target on the real `PhysicsHitQuery`: a nearer wall, a nearer volume, equal travel (the wall), a shot spawned inside a wall with a volume just ahead (the wall), and a Pierce shot through a volume into a wall.
 
 ## [0.2.24] - 2026-12-08

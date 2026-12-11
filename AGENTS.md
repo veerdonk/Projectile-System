@@ -28,7 +28,7 @@ A change request is an issue on this repository, or the owner's ask in chat.
 3. Architectural change (stages, API names, pooling, hit rules, the DOTS stack) → add an ADR in `docs/DECISIONS.md` before code. An ADR that changes an older one says so, and the older one gets a "Superseded in part by" line.
 4. Match the six stage lists. Do not introduce wrap-the-next-spell, graphs, or a second world/façade.
 5. Do not generate unused extension points “for later.”
-6. Prefer Edit Mode tests. Play Mode only for pooling and physics queries.
+6. Prefer Edit Mode tests. Play Mode only where the runtime branches on `Application.isPlaying` (pooled views); physics queries run in Edit Mode.
 7. A change that ships in the package gets an entry in `Packages/com.veerdonk.projectile-system/CHANGELOG.md` and a `package.json` version. Versions and API additions are listed there only, not in `docs/`. A change to documents, agent rules, or tool configuration needs neither.
 8. Update the document that owns a fact (`docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/ECS.md`, `docs/SANDBOX.md`) once. Do not add a phase to `docs/PHASES.md`.
 9. Git: work on a branch; integrate through human GitHub review. Do not push unless asked.
@@ -56,4 +56,4 @@ Prefer the Editor MCP over scene YAML or guessing compile state. Setup, the manu
 
 ## Tests
 
-Unity Test Framework is a package dependency. Edit Mode tests live in `Packages/.../Tests/Editor`, Play Mode tests (PhysX, pooling, views) in `Tests/Runtime`, and the sample's Edit Mode tests in `Samples~/Yard/Editor`. The test classes are the inventory; no document lists them. Run via Unity Test Runner.
+Unity Test Framework is a package dependency. Edit Mode tests, PhysX tests included, live in `Packages/.../Tests/Editor`, Play Mode tests (pooled views) in `Tests/Runtime`, and the sample's Edit Mode tests in `Samples~/Yard/Editor`. The test classes are the inventory; no document lists them. Run via Unity Test Runner.

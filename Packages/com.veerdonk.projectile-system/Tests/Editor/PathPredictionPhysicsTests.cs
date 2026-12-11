@@ -1,48 +1,40 @@
-using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace Veerdonk.ProjectileSystem.Tests
+namespace Veerdonk.ProjectileSystem.Editor.Tests
 {
-    public sealed class PathPredictionPlayModeTests
+    public sealed class PathPredictionPhysicsTests
     {
         const float Step = 1f / 60f;
         static readonly PathPrediction Settings = new PathPrediction { StepSeconds = Step };
-        readonly List<Object> spawned = new List<Object>();
         readonly List<HitInfo> hits = new List<HitInfo>();
+        PhysicsTestScene scene;
         ProjectileWorld world;
 
         [SetUp]
         public void SetUp()
         {
+            scene = new PhysicsTestScene();
             hits.Clear();
-            GameObject poolRoot = Track(new GameObject("TestPool"));
-            world = new ProjectileWorld(poolRoot.transform);
+            world = scene.World();
             world.Hit += info => hits.Add(info);
         }
 
         [TearDown]
         public void TearDown()
         {
-            world?.Dispose();
+            scene.Dispose();
             world = null;
-            for (int i = 0; i < spawned.Count; i++)
-            {
-                if (spawned[i] != null)
-                    Object.Destroy(spawned[i]);
-            }
-
-            spawned.Clear();
         }
 
-        [UnityTest]
-        public IEnumerator LevelArcOverFlatGround_LandsWhereTheTwinHits()
+        [Test]
+        public void LevelArcOverFlatGround_LandsWhereTheTwinHits()
         {
             Ground();
             Recipe recipe = ArcShot("predict-ground");
-            yield return Settle();
+            PhysicsTestScene.Settle();
             var request = new SpawnRequest
             {
                 Recipe = recipe,
@@ -66,13 +58,13 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator StartInsideTheIgnoreCollider_DoesNotHitIt()
+        [Test]
+        public void StartInsideTheIgnoreCollider_DoesNotHitIt()
         {
             Ground();
             Collider shooter = Cube(new Vector3(0f, 1.6f, 0f));
             Recipe recipe = ArcShot("predict-ignore-collider");
-            yield return Settle();
+            PhysicsTestScene.Settle();
             var request = new SpawnRequest
             {
                 Recipe = recipe,
@@ -113,31 +105,18 @@ namespace Veerdonk.ProjectileSystem.Tests
             return recipe;
         }
 
-        static IEnumerator Settle()
-        {
-            Physics.SyncTransforms();
-            yield return null;
-            Physics.SyncTransforms();
-        }
-
         void Ground()
         {
-            GameObject ground = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            GameObject ground = scene.Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
             ground.transform.position = new Vector3(0f, -0.5f, 0f);
             ground.transform.localScale = new Vector3(100f, 1f, 100f);
         }
 
         Collider Cube(Vector3 position)
         {
-            GameObject cube = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            GameObject cube = scene.Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
             cube.transform.position = position;
             return cube.GetComponent<Collider>();
-        }
-
-        T Track<T>(T obj) where T : Object
-        {
-            spawned.Add(obj);
-            return obj;
         }
     }
 }

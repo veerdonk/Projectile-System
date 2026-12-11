@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -8,73 +7,23 @@ namespace Veerdonk.ProjectileSystem.Tests
 {
     public sealed class GroundFieldShapePlayModeTests
     {
-        readonly List<Object> spawned = new List<Object>();
-        readonly List<HitInfo> hits = new List<HitInfo>();
+        PlayModeScene scene;
         Transform poolRoot;
         ProjectileWorld world;
 
         [SetUp]
         public void SetUp()
         {
-            hits.Clear();
-            poolRoot = Track(new GameObject("TestPool")).transform;
-            world = new ProjectileWorld(poolRoot);
-            world.Hit += hits.Add;
+            scene = new PlayModeScene();
+            poolRoot = scene.PoolRoot();
+            world = scene.Track(new ProjectileWorld(poolRoot));
         }
 
         [TearDown]
         public void TearDown()
         {
-            world?.Dispose();
+            scene.Dispose();
             world = null;
-            for (int i = 0; i < spawned.Count; i++)
-            {
-                if (spawned[i] != null)
-                    Object.Destroy(spawned[i]);
-            }
-
-            spawned.Clear();
-        }
-
-        [UnityTest]
-        public IEnumerator Rectangle_HitsColliders_InsideTheRectangleOnly()
-        {
-            Dummy(new Vector3(5f, 0.5f, 0.5f), 1);
-            Dummy(new Vector3(7f, 0.5f, 0f), 2);
-            Dummy(new Vector3(3f, 0.5f, 2f), 3);
-            Dummy(new Vector3(-1.5f, 0.5f, 0f), 4);
-            Recipe recipe = Carrier(new GroundField(0f, 2f, 3f, intervalSeconds: 0.5f)
-            {
-                Shape = GroundFieldShape.Rectangle,
-                Length = 6f,
-                Width = 2f
-            });
-            yield return Settle();
-
-            Plant(recipe, Vector3.right);
-
-            CollectionAssert.AreEquivalent(new[] { new TargetId(1) }, AreaTargets());
-            LogAssert.NoUnexpectedReceived();
-        }
-
-        [UnityTest]
-        public IEnumerator Sector_HitsColliders_InsideTheConeOnly()
-        {
-            Dummy(Quaternion.AngleAxis(20f, Vector3.up) * Vector3.forward * 4f + Vector3.up * 0.5f, 1);
-            Dummy(Quaternion.AngleAxis(50f, Vector3.up) * Vector3.forward * 4f + Vector3.up * 0.5f, 2);
-            Dummy(new Vector3(0f, 0.5f, 6f), 3);
-            Recipe recipe = Carrier(new GroundField(0f, 2f, 3f, intervalSeconds: 0.5f)
-            {
-                Shape = GroundFieldShape.Sector,
-                Length = 5f,
-                AngleDegrees = 60f
-            });
-            yield return Settle();
-
-            Plant(recipe, Vector3.forward);
-
-            CollectionAssert.AreEquivalent(new[] { new TargetId(1) }, AreaTargets());
-            LogAssert.NoUnexpectedReceived();
         }
 
         [UnityTest]
@@ -93,7 +42,7 @@ namespace Veerdonk.ProjectileSystem.Tests
                 AngleDegrees = 90f
             });
             Recipe disk = Carrier(new GroundField(2f, 0.25f, 3f, intervalSeconds: 0.5f));
-            yield return Settle();
+            yield return PlayModeScene.Settle();
 
             Plant(rectangle, Vector3.right);
             ProjectileView box = ActiveFieldView();
@@ -152,59 +101,15 @@ namespace Veerdonk.ProjectileSystem.Tests
             world.Despawn(id);
         }
 
-        List<TargetId> AreaTargets()
-        {
-            var ids = new List<TargetId>();
-            for (int i = 0; i < hits.Count; i++)
-            {
-                if (hits[i].Source == HitSource.Area && !ids.Contains(hits[i].TargetId))
-                    ids.Add(hits[i].TargetId);
-            }
-
-            return ids;
-        }
-
         ProjectileView ActiveFieldView()
         {
-            ProjectileView[] views = poolRoot.GetComponentsInChildren<ProjectileView>(true);
-            for (int i = 0; i < views.Length; i++)
-            {
-                if (views[i].gameObject.activeSelf && views[i].gameObject.name == "GroundField")
-                    return views[i];
-            }
-
-            return null;
+            return PlayModeScene.ActiveView(poolRoot, "GroundField");
         }
 
         void TickFieldAway()
         {
             for (int i = 0; i < 10; i++)
                 world.Tick(0.05f);
-        }
-
-        static IEnumerator Settle()
-        {
-            Physics.SyncTransforms();
-            yield return null;
-            Physics.SyncTransforms();
-        }
-
-        void Dummy(Vector3 position, int targetId)
-        {
-            GameObject dummy = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
-            dummy.transform.position = position;
-            dummy.AddComponent<TestDamageable>().TargetId = new TargetId(targetId);
-        }
-
-        T Track<T>(T obj) where T : Object
-        {
-            spawned.Add(obj);
-            return obj;
-        }
-
-        sealed class TestDamageable : MonoBehaviour, IDamageable
-        {
-            public TargetId TargetId { get; set; }
         }
     }
 }

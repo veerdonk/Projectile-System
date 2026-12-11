@@ -374,8 +374,8 @@ New Runtime folders (for example `Runtime/Modifiers/`) need an ADR if they are a
 
 ## Tests
 
-- Edit Mode tests (`Tests/Editor`) for simulation, modifiers, despawn rules, published hit volumes, events, `RecipeAsset.ToRecipe`, and stage catalogs (no scene). They hit through a scripted query or published volumes, not PhysX
-- Play Mode tests (`Tests/Runtime`) only for pooling and views against Unity objects and for PhysX queries
+- Edit Mode tests (`Tests/Editor`) for simulation, modifiers, despawn rules, published hit volumes, events, `RecipeAsset.ToRecipe`, stage catalogs, and PhysX queries against real colliders (`PhysicsTestScene` creates and removes the objects)
+- Play Mode tests (`Tests/Runtime`) only where the runtime branches on `Application.isPlaying`: pooled views and ground-field views
 - The sample's own Edit Mode tests live in `Samples~/Yard/Editor`
 - The test classes are the inventory; no document lists them
 - “Looks right in the Editor” is not acceptance for simulation. Inspector Add-menu filtering is proven by catalog tests plus a human check (ADR-023)

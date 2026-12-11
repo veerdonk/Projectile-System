@@ -143,75 +143,8 @@ namespace Veerdonk.ProjectileSystem
 
         static void DrawFields(SerializedProperty element)
         {
-            SerializedProperty end = element.GetEndProperty();
-            SerializedProperty child = element.Copy();
-            if (!child.NextVisible(true))
-                return;
-
-            while (!SerializedProperty.EqualContents(child, end))
-            {
-                if (IsStatusEffectField(child))
-                    DrawStatusPopup(child);
-                else if (IsMultiplyPatternField(child))
-                    DrawPatternPopup(child);
-                else if (IsMulticastPatternField(child))
-                    RecipeAssetEditor.DrawMulticastPatternLayout(child);
-                else
-                    EditorGUILayout.PropertyField(child, true);
-                if (!child.NextVisible(false))
-                    break;
-            }
-        }
-
-        static bool IsStatusEffectField(SerializedProperty property)
-        {
-            return IsManagedReference(property, ".IStatusEffect");
-        }
-
-        static bool IsMultiplyPatternField(SerializedProperty property)
-        {
-            return IsManagedReference(property, ".IMultiplyPattern");
-        }
-
-        static bool IsMulticastPatternField(SerializedProperty property)
-        {
-            return IsManagedReference(property, ".IMulticastPattern");
-        }
-
-        static bool IsManagedReference(SerializedProperty property, string typeSuffix)
-        {
-            if (property.propertyType != SerializedPropertyType.ManagedReference)
-                return false;
-
-            string typeName = property.managedReferenceFieldTypename;
-            return typeName != null && typeName.EndsWith(typeSuffix, StringComparison.Ordinal);
-        }
-
-        static void DrawStatusPopup(SerializedProperty property)
-        {
-            Type[] types = RecipeAssetEditor.StatusEffects();
-            var labels = new string[types.Length + 1];
-            labels[0] = "None";
-            for (int i = 0; i < types.Length; i++)
-                labels[i + 1] = ObjectNames.NicifyVariableName(types[i].Name);
-
-            object currentValue = property.managedReferenceValue;
-            int current = 0;
-            if (currentValue != null)
-            {
-                int found = IndexOf(types, currentValue.GetType());
-                if (found >= 0)
-                    current = found + 1;
-            }
-
-            int next = EditorGUILayout.Popup("Status", current, labels);
-            if (next != current)
-                AssignStatusEffect(property, next);
-        }
-
-        static void DrawPatternPopup(SerializedProperty property)
-        {
-            RecipeAssetEditor.DrawPatternPopupLayout(property);
+            Rect rect = GUILayoutUtility.GetRect(0f, RecipeAssetEditor.FieldsHeight(element), GUILayout.ExpandWidth(true));
+            RecipeAssetEditor.DrawFields(rect, element);
         }
 
         /// <summary>
@@ -235,51 +168,6 @@ namespace Veerdonk.ProjectileSystem
                 throw new ArgumentOutOfRangeException(nameof(index));
 
             property.managedReferenceValue = Activator.CreateInstance(types[typeIndex]);
-        }
-
-        /// <summary>
-        /// Popup index for a Multiply pattern. Indexes follow <see cref="RecipeAssetEditor.PatternOptions"/>
-        /// for a procedural type or a grid that matches a project asset.
-        /// A null, unknown, or unmatched value reports <see cref="SquarePattern"/>. The inspector does not
-        /// write that stand-in until the popup index changes. Unmatched grids are drawn by
-        /// <see cref="RecipeAssetEditor.DrawPatternPopupLayout"/>, which keeps their label.
-        /// </summary>
-        public static int PatternPopupIndex(object currentValue)
-        {
-            int index = RecipeAssetEditor.PatternOptionIndex(currentValue);
-            if (index >= 0)
-                return index;
-
-            Type[] types = RecipeAssetEditor.Patterns();
-            int square = IndexOf(types, typeof(SquarePattern));
-            return square < 0 ? 0 : square;
-        }
-
-        /// <summary>
-        /// Writes a shipped <see cref="IMultiplyPattern"/> onto a SerializeReference field.
-        /// Indexes follow <see cref="RecipeAssetEditor.Patterns"/>. There is no empty choice.
-        /// </summary>
-        public static void AssignMultiplyPattern(SerializedProperty property, int index)
-        {
-            if (property == null)
-                throw new ArgumentNullException(nameof(property));
-
-            Type[] types = RecipeAssetEditor.Patterns();
-            if (index < 0 || index >= types.Length)
-                throw new ArgumentOutOfRangeException(nameof(index));
-
-            property.managedReferenceValue = Activator.CreateInstance(types[index]);
-        }
-
-        static int IndexOf(Type[] types, Type match)
-        {
-            for (int i = 0; i < types.Length; i++)
-            {
-                if (types[i] == match)
-                    return i;
-            }
-
-            return -1;
         }
     }
 }

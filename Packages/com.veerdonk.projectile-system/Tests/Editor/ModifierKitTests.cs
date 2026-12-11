@@ -265,29 +265,29 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             Assert.AreEqual("Circle Pattern", ObjectNames.NicifyVariableName(nameof(CirclePattern)));
             Assert.AreEqual("Random Circle Pattern", ObjectNames.NicifyVariableName(nameof(RandomCirclePattern)));
             Assert.AreEqual("Square Pattern", ObjectNames.NicifyVariableName(nameof(SquarePattern)));
-            Assert.AreEqual(square, ModifierKitEditor.PatternPopupIndex(pattern.managedReferenceValue));
-            Assert.AreEqual(square, ModifierKitEditor.PatternPopupIndex(null));
-            Assert.AreEqual(square, ModifierKitEditor.PatternPopupIndex(new object()));
+            Assert.AreEqual(square, RecipeAssetEditor.PatternOptionIndex(pattern.managedReferenceValue));
+            Assert.AreEqual(square, RecipeAssetEditor.PatternOptionIndex(null));
+            Assert.AreEqual(square, RecipeAssetEditor.PatternOptionIndex(new object()));
 
-            ModifierKitEditor.AssignMultiplyPattern(pattern, circle);
+            RecipeAssetEditor.AssignPatternOption(pattern, circle);
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.IsInstanceOf<CirclePattern>(((Multiply)pierceKit.Layers[0].Modifiers[0]).Pattern);
 
             serialized.Update();
             pattern = StatusProperty(serialized, "pattern");
-            ModifierKitEditor.AssignMultiplyPattern(pattern, random);
+            RecipeAssetEditor.AssignPatternOption(pattern, random);
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.IsInstanceOf<RandomCirclePattern>(((Multiply)pierceKit.Layers[0].Modifiers[0]).Pattern);
 
             serialized.Update();
             pattern = StatusProperty(serialized, "pattern");
-            ModifierKitEditor.AssignMultiplyPattern(pattern, square);
+            RecipeAssetEditor.AssignPatternOption(pattern, square);
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.IsInstanceOf<SquarePattern>(((Multiply)pierceKit.Layers[0].Modifiers[0]).Pattern);
 
             Assert.Throws<ArgumentOutOfRangeException>(() =>
-                ModifierKitEditor.AssignMultiplyPattern(pattern, catalog.Length));
-            Assert.Throws<ArgumentNullException>(() => ModifierKitEditor.AssignMultiplyPattern(null, square));
+                RecipeAssetEditor.AssignPatternOption(pattern, RecipeAssetEditor.PatternOptions().Length));
+            Assert.Throws<ArgumentNullException>(() => RecipeAssetEditor.AssignPatternOption(null, square));
         }
 
         static SerializedProperty StatusProperty(SerializedObject serialized, string field)

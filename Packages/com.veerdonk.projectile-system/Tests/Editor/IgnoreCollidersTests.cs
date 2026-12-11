@@ -1,49 +1,41 @@
-using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace Veerdonk.ProjectileSystem.Tests
+namespace Veerdonk.ProjectileSystem.Editor.Tests
 {
-    public sealed class IgnoreCollidersPlayModeTests
+    public sealed class IgnoreCollidersTests
     {
-        readonly List<Object> spawned = new List<Object>();
         readonly List<HitInfo> hits = new List<HitInfo>();
+        PhysicsTestScene scene;
         ProjectileWorld world;
 
         [SetUp]
         public void SetUp()
         {
+            scene = new PhysicsTestScene();
             hits.Clear();
-            GameObject poolRoot = Track(new GameObject("TestPool"));
-            world = new ProjectileWorld(poolRoot.transform);
+            world = scene.World();
             world.Hit += info => hits.Add(info);
         }
 
         [TearDown]
         public void TearDown()
         {
-            world?.Dispose();
+            scene.Dispose();
             world = null;
-            for (int i = 0; i < spawned.Count; i++)
-            {
-                if (spawned[i] != null)
-                    Object.Destroy(spawned[i]);
-            }
-
-            spawned.Clear();
         }
 
-        [UnityTest]
-        public IEnumerator Straight_PassesPet_HitsDummy()
+        [Test]
+        public void Straight_PassesPet_HitsDummy()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("straight");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -52,8 +44,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Arc_PassesPet_HitsDummy()
+        [Test]
+        public void Arc_PassesPet_HitsDummy()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
@@ -61,7 +53,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe recipe = Prewarmed("arc");
             recipe.Delivery = Delivery.Arc;
             recipe.Gravity = 1f;
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -70,15 +62,15 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Hitscan_PassesPet_HitsDummy()
+        [Test]
+        public void Hitscan_PassesPet_HitsDummy()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("hitscan");
             recipe.Delivery = Delivery.Hitscan;
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
 
@@ -86,8 +78,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Pierce_SkipsPetBehindFirstDummy_HitsSecondDummy()
+        [Test]
+        public void Pierce_SkipsPetBehindFirstDummy_HitsSecondDummy()
         {
             Collider shooter = Cube(Vector3.zero);
             Dummy(new Vector3(0f, 0f, 3f), 1);
@@ -95,7 +87,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Dummy(new Vector3(0f, 0f, 9f), 2);
             Recipe recipe = Prewarmed("pierce");
             recipe.OnHit = new IModifier[] { new Pierce(1) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -108,8 +100,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Bounce_ReturnsThroughPetAndShooter_HitsDummyBehind()
+        [Test]
+        public void Bounce_ReturnsThroughPetAndShooter_HitsDummyBehind()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
@@ -117,7 +109,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Dummy(new Vector3(0f, 0f, -6f), 9);
             Recipe recipe = Prewarmed("bounce");
             recipe.OnHit = new IModifier[] { new Bounce(1) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -130,8 +122,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Multicast_ExtrasSkipPet()
+        [Test]
+        public void Multicast_ExtrasSkipPet()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
@@ -139,7 +131,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe extra = Prewarmed("extra");
             Recipe recipe = Prewarmed("multicast");
             recipe.OnSpawn = new IModifier[] { new Multicast(2, extra, new ParallelPattern()) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             Assert.AreEqual(2, world.ActiveCount);
@@ -155,8 +147,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Multiply_ChildSkipsPetAndShooter_HitsDummyBehind()
+        [Test]
+        public void Multiply_ChildSkipsPetAndShooter_HitsDummyBehind()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
@@ -165,7 +157,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe child = Prewarmed("child");
             Recipe recipe = Prewarmed("multiply");
             recipe.OnHit = new IModifier[] { new Multiply(1, child) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -178,8 +170,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator AreaEffect_SkipsDamageablePet_HitsOtherTarget()
+        [Test]
+        public void AreaEffect_SkipsDamageablePet_HitsOtherTarget()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Dummy(new Vector3(1f, 0f, 0f), 50);
@@ -187,7 +179,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe recipe = Prewarmed("area");
             recipe.EffectRadius = 3f;
             recipe.OnTravel = new IModifier[] { new AreaEffect(3f) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
 
@@ -197,15 +189,15 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator GroundField_SkipsDamageablePet_AfterSourceDespawns()
+        [Test]
+        public void GroundField_SkipsDamageablePet_AfterSourceDespawns()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Dummy(new Vector3(1f, 0f, 0f), 50);
             Dummy(new Vector3(-1f, 0f, 0f), 7);
             Recipe recipe = Prewarmed("field");
             recipe.OnTravel = new IModifier[] { new GroundField(2f, 3f, 3f, intervalSeconds: 0.5f) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             ProjectileId id = Spawn(recipe, shooter, pet);
             world.Despawn(id);
@@ -222,14 +214,14 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator CallerClearsList_AfterSpawn_LiveShotStillSkips()
+        [Test]
+        public void CallerClearsList_AfterSpawn_LiveShotStillSkips()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
             Collider dummy = Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("reuse");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             var list = new List<Collider> { shooter, pet };
             world.Spawn(new SpawnRequest
@@ -247,12 +239,12 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator NullIgnoreColliders_HitsPetAsWorld()
+        [Test]
+        public void NullIgnoreColliders_HitsPetAsWorld()
         {
             Cube(new Vector3(0f, 0f, 3f));
             Recipe recipe = Prewarmed("null-set");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.Spawn(new SpawnRequest
             {
@@ -268,12 +260,12 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator EmptyIgnoreColliders_HitsPetAsWorld()
+        [Test]
+        public void EmptyIgnoreColliders_HitsPetAsWorld()
         {
             Cube(new Vector3(0f, 0f, 3f));
             Recipe recipe = Prewarmed("empty-set");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.Spawn(new SpawnRequest
             {
@@ -289,14 +281,14 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator IgnoreColliderAndIgnoreColliders_BothSkipped()
+        [Test]
+        public void IgnoreColliderAndIgnoreColliders_BothSkipped()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("both");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             world.Spawn(new SpawnRequest
             {
@@ -312,18 +304,17 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator DestroyedColliderInSet_DoesNotThrow_OthersStillSkip()
+        [Test]
+        public void DestroyedColliderInSet_DoesNotThrow_OthersStillSkip()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
             Collider gone = Cube(new Vector3(5f, 5f, 5f));
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("destroyed");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
-            Object.Destroy(gone.gameObject);
-            yield return null;
+            Object.DestroyImmediate(gone.gameObject);
             Assert.IsTrue(gone == null);
 
             Assert.DoesNotThrow(() => Spawn(recipe, gone, shooter, pet));
@@ -333,14 +324,14 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator RetiredShot_ReleasesIgnoreSet()
+        [Test]
+        public void RetiredShot_ReleasesIgnoreSet()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("release");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             ProjectileId id = Spawn(recipe, shooter, pet);
             Dictionary<ProjectileId, List<Collider>> sets = IgnoreSets();
@@ -359,14 +350,14 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator RecycledSet_DoesNotLeakIntoNextShot()
+        [Test]
+        public void RecycledSet_DoesNotLeakIntoNextShot()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("recycle");
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -384,8 +375,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator Beam_PulsePassesPet_HitsDummy()
+        [Test]
+        public void Beam_PulsePassesPet_HitsDummy()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
@@ -393,7 +384,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe recipe = Prewarmed("beam");
             recipe.Delivery = Delivery.Beam;
             recipe.BeamPulseSeconds = 0.1f;
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             for (int i = 0; i < 3; i++)
@@ -410,8 +401,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator GroundFieldOnHit_SkipsPet()
+        [Test]
+        public void GroundFieldOnHit_SkipsPet()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Dummy(new Vector3(1.5f, 0f, 5f), 50);
@@ -419,7 +410,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("field-on-hit");
             recipe.OnHit = new IModifier[] { new GroundField(3f, 3f, 3f, intervalSeconds: 0.5f) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -441,8 +432,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator MultiplyGrandchildren_InheritSet()
+        [Test]
+        public void MultiplyGrandchildren_InheritSet()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Cube(new Vector3(0f, 0f, 3f));
@@ -454,7 +445,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Recipe recipe = Prewarmed("multiply-gen0");
             recipe.MultiplyGenerations = 1;
             recipe.OnHit = new IModifier[] { new Multiply(1, child) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             Spawn(recipe, shooter, pet);
             TickUntil(w => w.ActiveCount == 0);
@@ -469,8 +460,8 @@ namespace Veerdonk.ProjectileSystem.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        [UnityTest]
-        public IEnumerator HitHandlerDespawnsShot_OnExpireFieldStillSkipsPet()
+        [Test]
+        public void HitHandlerDespawnsShot_OnExpireFieldStillSkipsPet()
         {
             Collider shooter = Cube(Vector3.zero);
             Collider pet = Dummy(new Vector3(1.5f, 0f, 5f), 50);
@@ -478,7 +469,7 @@ namespace Veerdonk.ProjectileSystem.Tests
             Dummy(new Vector3(0f, 0f, 6f), 7);
             Recipe recipe = Prewarmed("despawn-in-handler");
             recipe.OnExpire = new IModifier[] { new GroundField(3f, 3f, 3f, intervalSeconds: 0.5f) };
-            yield return Settle();
+            PhysicsTestScene.Settle();
 
             var expired = new List<ExpireInfo>();
             bool despawned = false;
@@ -555,23 +546,9 @@ namespace Veerdonk.ProjectileSystem.Tests
 
         Recipe Prewarmed(string id)
         {
-            var recipe = new Recipe
-            {
-                Id = id,
-                Speed = 20f,
-                Radius = 0.25f,
-                LifetimeSeconds = 5f,
-                PresentationId = "sphere"
-            };
+            Recipe recipe = PhysicsTestScene.CreateRecipe(id, speed: 20f, lifetime: 5f);
             world.Prewarm(recipe, 4);
             return recipe;
-        }
-
-        static IEnumerator Settle()
-        {
-            Physics.SyncTransforms();
-            yield return null;
-            Physics.SyncTransforms();
         }
 
         void TickUntil(System.Predicate<ProjectileWorld> done)
@@ -589,23 +566,12 @@ namespace Veerdonk.ProjectileSystem.Tests
 
         Collider Cube(Vector3 position)
         {
-            GameObject cube = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
-            cube.transform.position = position;
-            return cube.GetComponent<Collider>();
+            return scene.Cube(position).GetComponent<Collider>();
         }
 
         Collider Dummy(Vector3 position, int targetId)
         {
-            GameObject dummy = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
-            dummy.transform.position = position;
-            dummy.AddComponent<TestDamageable>().TargetId = new TargetId(targetId);
-            return dummy.GetComponent<Collider>();
-        }
-
-        T Track<T>(T obj) where T : Object
-        {
-            spawned.Add(obj);
-            return obj;
+            return scene.Dummy(position, new TargetId(targetId)).GetComponent<Collider>();
         }
 
         sealed class ParallelPattern : IMulticastPattern
@@ -614,11 +580,6 @@ namespace Veerdonk.ProjectileSystem.Tests
             {
                 return forward;
             }
-        }
-
-        sealed class TestDamageable : MonoBehaviour, IDamageable
-        {
-            public TargetId TargetId { get; set; }
         }
     }
 }
