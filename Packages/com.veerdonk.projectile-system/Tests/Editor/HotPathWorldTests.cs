@@ -352,7 +352,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         [Test]
-        public void PendingSpawns_ASpawnFromTheSpawnedEvent_FlushesTheRestOfTheQueueFirst()
+        public void PendingSpawns_ASpawnFromTheSpawnedEvent_LeavesTheRestOfTheQueueToTheOuterFlush()
         {
             Recipe leaf = SimulationTestHelper.CreateRecipe("hot-reflush-leaf");
             Recipe extra = SimulationTestHelper.CreateRecipe("hot-reflush-extra");
@@ -375,10 +375,10 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
 
                 Fire(world, root);
 
-                // 2 is the first middle. Its Spawned handler fires 3, whose own flush drains the queue (middles 4 and 5,
-                // then their leaves 6 and 7) before 2's OnSpawn queues its leaf 8.
+                // 2 is the first middle. Its Spawned handler fires 3, whose flush only covers what 3 queued (nothing), so
+                // middles 4 and 5 and the leaves 6, 7, 8 spawn from the outer flush in queue order.
                 CollectionAssert.AreEqual(
-                    new[] { "1<0", "2<1", "3<0", "4<1", "5<1", "6<4", "7<5", "8<2" },
+                    new[] { "1<0", "2<1", "3<0", "4<1", "5<1", "6<2", "7<4", "8<5" },
                     order);
                 Assert.AreEqual(8, world.ActiveCount);
             }

@@ -200,26 +200,29 @@ namespace Veerdonk.ProjectileSystem
         {
             ThrowIfDisposed();
             if (raising == 0)
-                return SpawnAndFlush(request);
+            {
+                ProjectileId id = SpawnCore(request);
+                FlushPendingSpawns();
+                return id;
+            }
 
             simulation.EnterNested();
             groundFields.EnterNested();
+            int watermark = pendingSpawns.Count;
             try
             {
-                return SpawnAndFlush(request);
+                ProjectileId id = SpawnCore(request);
+                for (int head = watermark; head < pendingSpawns.Count; head++)
+                    SpawnCore(pendingSpawns[head]);
+                return id;
             }
             finally
             {
+                if (pendingSpawns.Count > watermark)
+                    pendingSpawns.RemoveRange(watermark, pendingSpawns.Count - watermark);
                 groundFields.ExitNested();
                 simulation.ExitNested();
             }
-        }
-
-        ProjectileId SpawnAndFlush(in SpawnRequest request)
-        {
-            ProjectileId id = SpawnCore(request);
-            FlushPendingSpawns();
-            return id;
         }
 
         void Raise<T>(Action<T> handler, T info)
@@ -824,7 +827,7 @@ namespace Veerdonk.ProjectileSystem
 
         void FlushPendingSpawns()
         {
-            // The head is shared, so a flush nested in a spawn handler carries on where this one stopped.
+            // The head is shared, so a Despawn or Tick from a handler carries on where this flush stopped.
             while (pendingHead < pendingSpawns.Count)
             {
                 SpawnRequest request = pendingSpawns[pendingHead];

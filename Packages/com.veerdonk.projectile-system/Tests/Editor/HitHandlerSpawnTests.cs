@@ -32,6 +32,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         enum SpawnFrom
         {
             Nowhere,
+            ParentHit,
             ParentExpired
         }
 
@@ -67,6 +68,13 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         public void AreaHits_WithoutSpawningHandler_RaiseTheSameEvents()
         {
             CollectionAssert.AreEqual(AreaEvents, AreaScene(spawnInHandler: false).Order);
+        }
+
+        [Test]
+        public void MultiplyChildren_OfAShotWhoseHitHandlerSpawns_SpawnAfterItsOwnEvents()
+        {
+            List<string> baseline = MultiplyScene(SpawnFrom.Nowhere);
+            CollectionAssert.AreEqual(baseline, MultiplyScene(SpawnFrom.ParentHit));
         }
 
         [Test]
@@ -388,6 +396,8 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                     if (!labels.TryGetValue(info.InstanceId, out string label))
                         return;
                     order.Add("hit:" + label + ":" + info.TargetId + ":" + info.Source + ":" + info.Outcome);
+                    if (spawnFrom == SpawnFrom.ParentHit && info.InstanceId == shot)
+                        SpawnBystander();
                 };
                 world.StatusApplied += info =>
                 {
