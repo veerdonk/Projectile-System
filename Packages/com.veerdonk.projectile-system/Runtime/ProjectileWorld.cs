@@ -32,6 +32,7 @@ namespace Veerdonk.ProjectileSystem
         EntityQuery liveQuery;
         int nextId = 1;
         int pendingHead;
+        int pendingFloor = -1;
         int raising;
         LayerMask hitLayers = ~0;
         bool disposed;
@@ -208,18 +209,23 @@ namespace Veerdonk.ProjectileSystem
 
             simulation.EnterNested();
             groundFields.EnterNested();
-            int watermark = pendingSpawns.Count;
+            int outerHead = pendingHead;
+            int outerFloor = pendingFloor;
+            int floor = pendingSpawns.Count;
+            pendingHead = floor;
+            pendingFloor = floor;
             try
             {
                 ProjectileId id = SpawnCore(request);
-                for (int head = watermark; head < pendingSpawns.Count; head++)
-                    SpawnCore(pendingSpawns[head]);
+                FlushPendingSpawns();
                 return id;
             }
             finally
             {
-                if (pendingSpawns.Count > watermark)
-                    pendingSpawns.RemoveRange(watermark, pendingSpawns.Count - watermark);
+                if (pendingSpawns.Count > floor)
+                    pendingSpawns.RemoveRange(floor, pendingSpawns.Count - floor);
+                pendingHead = outerHead;
+                pendingFloor = outerFloor;
                 groundFields.ExitNested();
                 simulation.ExitNested();
             }
@@ -827,12 +833,22 @@ namespace Veerdonk.ProjectileSystem
 
         void FlushPendingSpawns()
         {
-            // The head is shared, so a Despawn or Tick from a handler carries on where this flush stopped.
+            // The head is shared, so a flush started from a handler (a nested Spawn, Despawn, or Tick) carries on where
+            // this one stopped. Inside a nested Spawn the queue below its floor belongs to the outer flush: drain only
+            // above it, and leave retired ids for the outermost flush.
             while (pendingHead < pendingSpawns.Count)
             {
                 SpawnRequest request = pendingSpawns[pendingHead];
                 pendingHead++;
                 SpawnCore(request);
+            }
+
+            if (pendingFloor >= 0)
+            {
+                if (pendingSpawns.Count > pendingFloor)
+                    pendingSpawns.RemoveRange(pendingFloor, pendingSpawns.Count - pendingFloor);
+                pendingHead = pendingFloor;
+                return;
             }
 
             pendingSpawns.Clear();
