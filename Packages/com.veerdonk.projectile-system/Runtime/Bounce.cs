@@ -35,14 +35,24 @@ namespace Veerdonk.ProjectileSystem
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
-            if (!context.HasHit)
-                return;
-            if (context.RemainingBounce <= 0)
+            if (!WouldSpend(context))
                 return;
 
             context.RemainingBounce--;
             context.Velocity = Vector3.Reflect(context.Velocity, context.Hit.Normal);
             context.CancelDespawn = true;
+        }
+
+        internal static bool WouldSpend(ModifierContext context)
+        {
+            return context.HasHit && context.RemainingBounce > 0;
+        }
+
+        internal static void BounceKeepingCharge(ModifierContext context)
+        {
+            context.Velocity = Vector3.Reflect(context.Velocity, context.Hit.Normal);
+            context.CancelDespawn = true;
+            context.BouncedKeepingCharge = true;
         }
     }
 }

@@ -97,6 +97,8 @@ Magnitude meaning is per modifier (count vs strength vs scale) as in [REQUIREMEN
 
 **Ground field:** `GroundField` on `OnHit` / `OnExpire` / `OnTravel` plants a lingering disk, or a rectangle or sector pointed along the shot's horizontal travel (`GroundField.Shape`, ADR-062) ([DECISIONS.md](DECISIONS.md) ADR-022), horizontal at Y = 0 or across the game's ground plane (ADR-058). Size, lifetime, damage, optional status, and pulse period are on the modifier. The disk is not a Recipe and has no stage lists. `IHitQuery.OverlapDisk` tests the distance in the field's plane and, with `HeightMargin`, the Target's foot height above or below it (colliders and published volumes, ADR-030). The plane comes from `IProjectileWorld.GroundFieldSurface` at plant time, or Y = 0 with normal up (ADR-058); pulses reuse Area `Hit` / `StatusApplied`. `occupancy` (default false) replaces those pulses with enter/exit (ADR-031). Views come from `IGroundFieldViewFactory` (ADR-026).
 
+**Proc gate:** with `IProjectileWorld.ProcGate` set, the stage loops ask it for a whole number of procs (ADR-069); the package draws nothing. `AreaEffect`, `GroundField`, `Multiply`, and `ApplyStatus` are asked each time their list runs and they would act, and apply that many times (0 skips). `Pierce` and `Bounce` are asked only when the hit would spend a charge: 0 as if none were left, 1 spends one, 2 or more passes or bounces keeping it. `Multicast` is asked once per spawn and fires `max(Count, 1) + n - 1` shots, the original always. Nothing else is asked, nor `PredictPath` or the `AimBeam` redraw. The question carries the instance, the modifier, the stage, the hit, and the Multiply depth (0 for a `Spawn`, +1 per Multiply generation; Multicast extras and `RequestSpawn` children keep their parent's). Occupancy `AreaEffect` state is keyed per modifier in its list; a set no request kept in a flush of its channel raises its exits and is dropped.
+
 ## Hit pipeline
 
 Kinematic movement casts along the step (PhysX SphereCast / overlap **and** published hit volumes, ADR-030). Each contact produces:
@@ -179,6 +181,7 @@ interface IProjectileWorld
     void RemoveHitTarget(TargetId id);
     IGroundFieldSurface GroundFieldSurface { get; set; } // ADR-058. Ground point and normal for GroundField plants; null is Y = 0, up
     LayerMask HitLayers { get; set; } // ADR-065, phase 59. Layers whose colliders shots, area, ground, and PredictPath queries can hit; default every layer
+    IModifierProcGate ProcGate { get; set; } // ADR-069. How many times a chance-driven modifier applies per trigger; null = once
     int AddShieldSphere(Vector3 center, float radius);   // ADR-061, phase 55. One-way: an inward crossing of the shot's centre stops it; 0 = rejected
     void RemoveShieldSphere(int id);
     event Action<HitInfo> Hit;
@@ -198,6 +201,9 @@ enum ShieldResponse { Break, Bounce } // SpawnRequest.ShieldResponse, copied by 
 
 struct SpawnInfo { ProjectileId InstanceId; ProjectileId ParentId; SpawnCause Cause; Vector3 Position; Vector3 Direction; Recipe Recipe; }
 enum SpawnCause { Game, Multicast, Multiply, Other }
+
+interface IModifierProcGate { int Procs(in ModifierProc proc); } // ADR-069. Game rolls; below 0 is 0
+readonly struct ModifierProc { ProjectileId InstanceId; IModifier Modifier; RecipeStage Stage; bool HasHit; HitInfo Hit; int MultiplyDepth; }
 
 struct ExpireInfo { ProjectileId InstanceId; Vector3 Position; Vector3 Direction; ExpireReason Reason; } // pose read before the view is released
 enum ExpireReason { Lifetime, Hit, Absorbed, Despawned, HitscanEnd, Other, Blocked }

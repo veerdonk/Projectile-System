@@ -144,6 +144,12 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         LayerMask HitLayers { get; set; }
 
+        /// <summary>
+        /// Asked how many times a chance-driven modifier applies on each trigger (ADR-069). Null, the default, applies every
+        /// modifier once. The package draws nothing for it. Read on every trigger, so a change applies to live shots.
+        /// </summary>
+        IModifierProcGate ProcGate { get; set; }
+
         /// <summary>Raised for each hit produced by the query pipeline.</summary>
         event Action<HitInfo> Hit;
 
@@ -267,6 +273,7 @@ namespace Veerdonk.ProjectileSystem
         internal SpawnCause Cause;
         internal ChainBudget MulticastChain;
         internal ChainBudget MultiplyChain;
+        internal int MultiplyDepth;
         internal bool HomingFallbackSet;
         internal TargetId HomingFallback;
         internal bool LoftTargetSet;

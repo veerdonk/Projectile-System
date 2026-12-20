@@ -240,7 +240,7 @@ namespace Veerdonk.ProjectileSystem
 
         internal void RequestAreaOverlap(Vector3 center, float radius, float damage, IStatusEffect status, bool occupancy)
         {
-            requestedAreas.Add(new AreaOverlapRequest(center, radius, damage, status, occupancy));
+            requestedAreas.Add(new AreaOverlapRequest(center, radius, damage, status, occupancy, ModifierSlot));
         }
 
         /// <summary>
@@ -364,6 +364,18 @@ namespace Veerdonk.ProjectileSystem
 
         internal bool AllowsMultiply => MultiplyGenerationsLeft > 0;
 
+        /// <summary>0 for a shot from <c>Spawn</c>, parent + 1 for a Multiply child, the parent's for other package-made spawns.</summary>
+        internal int MultiplyDepth { get; private set; }
+
+        /// <summary>Index of the modifier now applying in its stage list. Keys occupancy requests.</summary>
+        internal int ModifierSlot { get; set; }
+
+        /// <summary>True after a Pierce passed a hit without spending a charge (ADR-069).</summary>
+        internal bool PiercedKeepingCharge { get; set; }
+
+        /// <summary>True after a Bounce reflected without spending a charge (ADR-069).</summary>
+        internal bool BouncedKeepingCharge { get; set; }
+
         /// <summary>True after <see cref="MoveTo"/> in this stage. The system then writes <see cref="Position"/> back.</summary>
         internal bool PositionMoved { get; private set; }
 
@@ -435,6 +447,7 @@ namespace Veerdonk.ProjectileSystem
                 Cause = cause,
                 MulticastChain = multicast,
                 MultiplyChain = multiply,
+                MultiplyDepth = cause == SpawnCause.Multiply ? MultiplyDepth + 1 : MultiplyDepth,
                 HomingAcquirePointSet = copyAimPoint && HomingAcquirePointSet,
                 HomingAcquirePoint = copyAimPoint ? HomingAcquirePoint : default,
                 ShieldResponse = ShieldResponse
@@ -459,6 +472,10 @@ namespace Veerdonk.ProjectileSystem
         internal void Bind(in ModifierBindState state, bool hasHit, in HitInfo hit, float deltaTime)
         {
             MultiplyGenerationsLeft = state.MultiplyGenerationsLeft;
+            MultiplyDepth = state.MultiplyDepth;
+            ModifierSlot = 0;
+            PiercedKeepingCharge = false;
+            BouncedKeepingCharge = false;
             InstanceId = state.InstanceId;
             Position = state.Position;
             PositionMoved = false;
@@ -549,13 +566,20 @@ namespace Veerdonk.ProjectileSystem
 
     readonly struct AreaOverlapRequest
     {
-        public AreaOverlapRequest(Vector3 center, float radius, float damage, IStatusEffect status, bool occupancy = false)
+        public AreaOverlapRequest(
+            Vector3 center,
+            float radius,
+            float damage,
+            IStatusEffect status,
+            bool occupancy = false,
+            int slot = 0)
         {
             Center = center;
             Radius = radius;
             Damage = damage;
             Status = status;
             Occupancy = occupancy;
+            Slot = slot;
         }
 
         public Vector3 Center { get; }
@@ -567,6 +591,9 @@ namespace Veerdonk.ProjectileSystem
         public IStatusEffect Status { get; }
 
         public bool Occupancy { get; }
+
+        /// <summary>Index in its stage list of the modifier that made the request.</summary>
+        public int Slot { get; }
     }
 
     readonly struct GroundFieldPlantRequest
@@ -636,6 +663,7 @@ namespace Veerdonk.ProjectileSystem
         public float Spread;
         public float IntervalSeconds;
         public int MultiplyGenerationsLeft;
+        public int MultiplyDepth;
         public HomingTarget HomingTarget;
         public HomingTarget HomingIgnoredTarget;
         public bool HomingIgnoredPassed;

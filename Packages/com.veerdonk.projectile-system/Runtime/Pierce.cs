@@ -34,15 +34,24 @@ namespace Veerdonk.ProjectileSystem
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
-            if (!context.HasHit)
-                return;
-            if (context.Hit.Kind != HitKind.Target && context.Hit.Protection != ProtectionLevel.Basic)
-                return;
-            if (context.RemainingPierce <= 0)
+            if (!WouldSpend(context))
                 return;
 
             context.RemainingPierce--;
             context.CancelDespawn = true;
+        }
+
+        internal static bool WouldSpend(ModifierContext context)
+        {
+            return context.HasHit
+                && (context.Hit.Kind == HitKind.Target || context.Hit.Protection == ProtectionLevel.Basic)
+                && context.RemainingPierce > 0;
+        }
+
+        internal static void PassKeepingCharge(ModifierContext context)
+        {
+            context.CancelDespawn = true;
+            context.PiercedKeepingCharge = true;
         }
     }
 }

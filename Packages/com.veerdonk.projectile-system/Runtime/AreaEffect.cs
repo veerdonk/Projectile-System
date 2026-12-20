@@ -108,7 +108,7 @@ namespace Veerdonk.ProjectileSystem
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
-            float overlapRadius = Radius > 0f ? Radius * context.EffectRadiusScale : context.EffectRadius;
+            float overlapRadius = OverlapRadius(context);
             if (!PulseClock.IsUsableRadius(overlapRadius))
                 return;
 
@@ -128,6 +128,17 @@ namespace Veerdonk.ProjectileSystem
                 context.SuppressDirectHit();
             if (!IncludeDirectStatus)
                 context.SuppressDirectStatus();
+        }
+
+        /// <summary>False when <see cref="Apply"/> would request nothing: an unusable radius, or OnExpire after a hit.</summary>
+        internal bool WouldAct(ModifierContext context)
+        {
+            return PulseClock.IsUsableRadius(OverlapRadius(context)) && !(context.Expiring && context.HasHit);
+        }
+
+        float OverlapRadius(ModifierContext context)
+        {
+            return Radius > 0f ? Radius * context.EffectRadiusScale : context.EffectRadius;
         }
     }
 }

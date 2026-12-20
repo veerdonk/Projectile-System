@@ -82,10 +82,15 @@ namespace Veerdonk.ProjectileSystem
         /// <inheritdoc />
         public void Apply(ModifierContext context)
         {
+            Apply(context, Count);
+        }
+
+        /// <summary>Fires <paramref name="total"/> instances, the original included. 1 or less is a no-op.</summary>
+        internal void Apply(ModifierContext context, int total)
+        {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
-            int total = Count;
             if (total <= 1)
                 return;
 

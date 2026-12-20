@@ -5,6 +5,21 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.26] - 2026-12-20
+
+### Added
+
+- `IProjectileWorld.ProcGate` (`IModifierProcGate`, default null): the game decides how many times a modifier applies on each trigger, and the package draws nothing (ADR-069, veerdonk/Projectile-System#123). The question, `ModifierProc`, names the instance, the modifier (the Recipe's own object), the stage, the hit when there is one, and the instance's Multiply depth (0 for a `Spawn`, 1 for its `Multiply` children, 2 for theirs; Multicast extras and `RequestSpawn` children keep their parent's). `AreaEffect`, `GroundField`, `Multiply`, and `ApplyStatus` are asked each time their stage runs and they would act (not, for example, an `ApplyStatus` on a World hit or an `AreaEffect` on OnExpire after a hit), and apply that many times: 0 skips, 2 gives two bursts, two fields, two sets of children, or two status requests. `Pierce` and `Bounce` are asked when a hit would spend a charge: 0 ends the shot as if none were left, 1 spends one, 2 or more pierces or bounces without spending (`HitInfo.Outcome` is still `Pierced` or `Bounced`). `Multicast` is asked once per spawn and fires `max(Count, 1) + n - 1` shots in all; the original always fires. `Homing`, the number modifiers, a game's own modifiers, `PredictPath`, and the `AimBeam` redraw are never asked. A Beam is asked per pulse. A negative answer is 0.
+- **Breaking for implementers:** `IProjectileWorld` has a new member; a game's own implementation must add it.
+
+### Changed
+
+- **Behavior change:** an occupancy `AreaEffect` keeps its enter and exit state per modifier in its stage list, not by its position among the stage's occupancy requests, and a set that no request kept when its stage ran raises `OccupancyExit` for everyone inside and is dropped. Before, an occupancy area that stopped requesting (an unusable radius, or a game modifier that requests only sometimes) kept its targets inside for the shot's life and handed its state to the next occupancy area of the list. A gated aura that misses a tick exits and re-enters its targets.
+
+### Tests
+
+- `ModifierProcGateTests`: answers 0, 1, and 2 for each of the seven modifiers, the question's fields, depth 2 for a child of a child, a Multicast extra keeping its parent's depth, modifiers that are never asked or cannot act, a game's own modifier, every stage, an interval firing three times in one tick, a Hitscan keeping its Pierce charge, a `Spawn` from a `Hit` handler, a Beam asked per pulse and not on `AimBeam`, occupancy state per modifier with exits for sets that stop, and no allocation on a gated tick.
+
 ## [0.2.25] - 2026-12-10
 
 ### Changed

@@ -201,6 +201,12 @@ namespace Veerdonk.ProjectileSystem
                 HeightMargin);
         }
 
+        /// <summary>False when <see cref="Apply"/> would plant nothing.</summary>
+        internal bool WouldAct()
+        {
+            return Plants(new GroundFieldSize(Shape, Radius, Length, Width, AngleDegrees), LifetimeSeconds);
+        }
+
         internal static bool Plants(in GroundFieldSize size, float lifetimeSeconds)
         {
             return size.IsUsable && lifetimeSeconds > 0f;

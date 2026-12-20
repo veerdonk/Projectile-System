@@ -44,5 +44,11 @@ namespace Veerdonk.ProjectileSystem
 
             context.RequestStatus(Effect);
         }
+
+        /// <summary>True on a Target hit the status flush delivers to (not Basic or Strong).</summary>
+        internal static bool WouldAct(ModifierContext context)
+        {
+            return context.HasHit && context.Hit.Kind == HitKind.Target && context.Hit.Protection == ProtectionLevel.None;
+        }
     }
 }
