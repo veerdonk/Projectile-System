@@ -16,6 +16,7 @@ paths:
 
 - `ModifierCloner` copies only fields Unity serializes (ADR-067). A new modifier, status, or pattern that keeps per-Recipe state in a private field without `[SerializeField]` shares that reference with its copies; give it the attribute, or replace it without a null check in `IDeserializationCallback.OnDeserialization`, which every copy gets (`RandomCirclePattern.placed` does). An `if (x == null)` guard there does nothing on a copy: the field already holds the source's reference.
 - A new modifier that holds a child Recipe needs its own lines in `ModifierCloner.Finish`, beside `Multiply` and `Multicast`.
+- Stage loops apply modifiers through `ProjectileSimulationSystem.ApplyModifier`, which asks the proc gate (ADR-069) and lists the gated types by hand. A new loop over a stage list must call it, not `IModifier.Apply`; a new chance-driven modifier needs its own case there, and a `WouldAct` test so the gate is not asked when it would do nothing. `PreviewBeamContact` and `PredictPath` are deliberately ungated.
 - `ProjectileWorld.ApplyMotionModifiers` and `RecipeAssetEditor` list modifier types by hand; a new field on a modifier must still be drawn in the inspector.
 - Unity runs field initializers on `[SerializeReference]` objects whose data lacks the field.
 - The hold in `Homing.Apply` needs both tests (inside the turning circle and `toTarget · travel <= 0`, ADR-066); `KinkHitscan` sets `ModifierContext.HomingKinks` after `BindContext`, and any new caller of `Homing.Apply` for a Hitscan or Beam polyline must set it too.

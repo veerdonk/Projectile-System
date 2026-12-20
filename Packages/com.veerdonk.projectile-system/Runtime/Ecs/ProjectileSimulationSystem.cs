@@ -14,6 +14,7 @@ namespace Veerdonk.ProjectileSystem
         public RecipeStore Recipes;
         public ProjectilePool Pool;
         public ModifierContext ModifierContext;
+        public IModifierProcGate ProcGate;
         public System.Action<HitInfo> Hit;
         public System.Action<ExpireInfo> Expired;
         public System.Action<HomingLockInfo> HomingLocked;
@@ -41,7 +42,9 @@ namespace Veerdonk.ProjectileSystem
         HashSet<TargetId> seenAreaTargets = new HashSet<TargetId>();
         TargetSet occupancyCurrent = new TargetSet();
         readonly List<int> expiringIds = new List<int>();
-        readonly Dictionary<OccupancyKey, TargetSet> occupancyInside = new Dictionary<OccupancyKey, TargetSet>();
+        readonly Dictionary<OccupancyKey, OccupancyState> occupancyInside = new Dictionary<OccupancyKey, OccupancyState>();
+        readonly List<HitInfo> noOverlaps = new List<HitInfo>();
+        int occupancyFlush;
         readonly Dictionary<ProjectileId, List<OccupancyKey>> occupancyKeysByInstance = new Dictionary<ProjectileId, List<OccupancyKey>>();
         readonly Stack<List<OccupancyKey>> spareOccupancyKeys = new Stack<List<OccupancyKey>>();
         readonly List<NestedFrame> nestedFrames = new List<NestedFrame>();
@@ -142,7 +145,7 @@ namespace Veerdonk.ProjectileSystem
 
                 Projectile projectile = em.GetComponentData<Projectile>(entity);
                 Recipe recipe = Bridge.Recipes.Get(projectile.RecipeIndex);
-                RunStage(recipe.OnTick, entity, hasHit: false, default, dt);
+                RunStage(recipe.OnTick, RecipeStage.OnTick, entity, hasHit: false, default, dt);
                 FlushAreaOverlaps(entity, OccupancyOnTick);
                 RunIntervals(entity, dt);
             }
@@ -175,8 +178,8 @@ namespace Veerdonk.ProjectileSystem
             Projectile projectile = EntityManager.GetComponentData<Projectile>(entity);
             Recipe recipe = Bridge.Recipes.Get(projectile.RecipeIndex);
             Bridge.ModifierContext.MulticastGenerationsForExtras = multicastGenerationsLeft - 1;
-            RunStage(recipe.OnSpawn, entity, hasHit: false, default, dt: 0f, skipMulticast: multicastGenerationsLeft <= 0);
-            RunStage(recipe.OnTravel, entity, hasHit: false, default, dt: 0f);
+            RunStage(recipe.OnSpawn, RecipeStage.OnSpawn, entity, hasHit: false, default, dt: 0f, skipMulticast: multicastGenerationsLeft <= 0);
+            RunStage(recipe.OnTravel, RecipeStage.OnTravel, entity, hasHit: false, default, dt: 0f);
             FlushAreaOverlaps(entity, OccupancyOnTravel);
             FlushGroundFields(entity);
         }
@@ -912,12 +915,12 @@ namespace Veerdonk.ProjectileSystem
 
             if (runOnHit)
             {
-                RunStage(recipe.OnHit, entity, hasHit: true, hit, dt: 0f);
+                RunStage(recipe.OnHit, RecipeStage.OnHit, entity, hasHit: true, hit, dt: 0f);
                 Projectile afterHit = em.GetComponentData<Projectile>(entity);
                 Homing.ReleaseLockOnTargetHit(ref afterHit, hit);
                 em.SetComponentData(entity, afterHit);
                 HitInfo raised = hit;
-                raised.Outcome = ResolveOutcome(projectile, afterHit, Bridge.ModifierContext.CancelDespawn);
+                raised.Outcome = ResolveOutcome(projectile, afterHit, Bridge.ModifierContext);
                 if (!Bridge.ModifierContext.DirectHitSuppressed)
                     Bridge.Hit?.Invoke(raised);
                 if (!Bridge.ModifierContext.DirectStatusSuppressed)
@@ -943,7 +946,7 @@ namespace Veerdonk.ProjectileSystem
                 Bridge.ModifierContext.Expiring = true;
                 try
                 {
-                    RunStage(recipe.OnExpire, entity, hasHit: runOnHit, hit, dt: 0f);
+                    RunStage(recipe.OnExpire, RecipeStage.OnExpire, entity, hasHit: runOnHit, hit, dt: 0f);
                 }
                 finally
                 {
@@ -965,13 +968,13 @@ namespace Veerdonk.ProjectileSystem
             return false;
         }
 
-        static HitOutcome ResolveOutcome(in Projectile before, in Projectile after, bool cancelDespawn)
+        static HitOutcome ResolveOutcome(in Projectile before, in Projectile after, ModifierContext context)
         {
-            if (!cancelDespawn)
+            if (!context.CancelDespawn)
                 return HitOutcome.Ended;
-            if (after.RemainingPierce < before.RemainingPierce)
+            if (after.RemainingPierce < before.RemainingPierce || context.PiercedKeepingCharge)
                 return HitOutcome.Pierced;
-            if (after.RemainingBounce < before.RemainingBounce)
+            if (after.RemainingBounce < before.RemainingBounce || context.BouncedKeepingCharge)
                 return HitOutcome.Bounced;
             return HitOutcome.Continued;
         }
@@ -1064,7 +1067,7 @@ namespace Veerdonk.ProjectileSystem
                         continue;
                     if (modifier is Multiply && !Bridge.ModifierContext.AllowsMultiply)
                         continue;
-                    modifier.Apply(Bridge.ModifierContext);
+                    ApplyModifier(modifier, i, RecipeStage.OnInterval);
                 }
 
                 ProjectileVelocity intervalVelocity = em.GetComponentData<ProjectileVelocity>(entity);
@@ -1102,12 +1105,14 @@ namespace Veerdonk.ProjectileSystem
         void FlushAreaOverlaps(Entity entity, int occupancyChannel)
         {
             IReadOnlyList<AreaOverlapRequest> requests = Bridge.ModifierContext.RequestedAreaOverlaps;
-            if (requests.Count == 0)
+            if (requests.Count == 0 && occupancyKeysByInstance.Count == 0)
                 return;
 
             Projectile projectile = EntityManager.GetComponentData<Projectile>(entity);
             var instanceId = new ProjectileId(projectile.Id);
-            int occupancySlot = 0;
+            int flush = ++occupancyFlush;
+            int lastSlot = -1;
+            int ordinal = 0;
             for (int r = 0; r < requests.Count; r++)
             {
                 AreaOverlapRequest request = requests[r];
@@ -1117,8 +1122,57 @@ namespace Veerdonk.ProjectileSystem
                     continue;
                 }
 
-                FlushOccupancyRequest(request, instanceId, projectile, occupancyChannel, occupancySlot);
-                occupancySlot++;
+                if (request.Slot != lastSlot)
+                {
+                    lastSlot = request.Slot;
+                    ordinal = 0;
+                }
+
+                FlushOccupancyRequest(request, instanceId, projectile, occupancyChannel, request.Slot, ordinal, flush);
+                ordinal++;
+            }
+
+            ExitUnrequestedOccupancy(entity, instanceId, projectile, occupancyChannel, flush);
+        }
+
+        /// <summary>
+        /// An occupancy area of this channel that no request kept this flush (the proc gate skipped it, a second proc did
+        /// not recur, or its radius became unusable) raises an exit for everyone still inside and is dropped (ADR-069).
+        /// </summary>
+        void ExitUnrequestedOccupancy(Entity entity, ProjectileId instanceId, in Projectile projectile, int channel, int flush)
+        {
+            if (!occupancyKeysByInstance.TryGetValue(instanceId, out List<OccupancyKey> keys))
+                return;
+
+            for (int k = keys.Count - 1; k >= 0; k--)
+            {
+                if (k >= keys.Count)
+                    continue;
+
+                OccupancyKey key = keys[k];
+                if (key.Channel != channel)
+                    continue;
+                if (!occupancyInside.TryGetValue(key, out OccupancyState state) || state.Flush == flush)
+                    continue;
+
+                occupancyInside.Remove(key);
+                keys.RemoveAt(k);
+                noOverlaps.Clear();
+                OccupancyExchange.Exchange(
+                    state.Inside,
+                    noOverlaps,
+                    occupancyCurrent,
+                    instanceId,
+                    0f,
+                    projectile.CriticalChance,
+                    state.Radius,
+                    null,
+                    Bridge.Hit,
+                    Bridge.StatusApplied);
+                if (!IsLive(entity, projectile.Id)
+                    || !occupancyKeysByInstance.TryGetValue(instanceId, out List<OccupancyKey> still)
+                    || still != keys)
+                    return;
             }
         }
 
@@ -1140,19 +1194,25 @@ namespace Veerdonk.ProjectileSystem
             ProjectileId instanceId,
             in Projectile projectile,
             int channel,
-            int slot)
+            int slot,
+            int ordinal,
+            int flush)
         {
             if (!PulseClock.IsUsableRadius(request.Radius))
                 return;
 
-            var key = new OccupancyKey(instanceId, channel, slot);
-            if (!occupancyInside.TryGetValue(key, out TargetSet previous))
+            var key = new OccupancyKey(instanceId, channel, slot, ordinal);
+            if (!occupancyInside.TryGetValue(key, out OccupancyState state))
             {
-                previous = new TargetSet();
-                occupancyInside[key] = previous;
+                state = new OccupancyState();
+                occupancyInside[key] = state;
                 NoteOccupancyKey(key);
                 RaiseAreaBurst(request, instanceId, channel);
             }
+
+            state.Flush = flush;
+            state.Radius = request.Radius;
+            TargetSet previous = state.Inside;
 
             overlapResults.Clear();
             Bridge.HitQuery.Overlap(instanceId, request.Center, request.Radius, overlapResults);
@@ -1257,9 +1317,18 @@ namespace Veerdonk.ProjectileSystem
                 Bridge.GroundFields.Plant(instanceId, requests[i]);
         }
 
-        void RunStage(IModifier[] modifiers, Entity entity, bool hasHit, in HitInfo hit, float dt, bool skipMulticast = false)
+        void RunStage(
+            IModifier[] modifiers,
+            RecipeStage stage,
+            Entity entity,
+            bool hasHit,
+            in HitInfo hit,
+            float dt,
+            bool skipMulticast = false)
         {
             Bridge.ModifierContext.CancelDespawn = false;
+            Bridge.ModifierContext.PiercedKeepingCharge = false;
+            Bridge.ModifierContext.BouncedKeepingCharge = false;
             Bridge.ModifierContext.ClearRequestedStatus();
             Bridge.ModifierContext.ClearAreaRequests();
             Bridge.ModifierContext.ClearGroundFieldRequests();
@@ -1281,7 +1350,7 @@ namespace Veerdonk.ProjectileSystem
                     continue;
                 if (modifier is Multiply && !Bridge.ModifierContext.AllowsMultiply)
                     continue;
-                modifier.Apply(Bridge.ModifierContext);
+                ApplyModifier(modifier, i, stage);
             }
 
             EntityManager em = EntityManager;
@@ -1299,6 +1368,76 @@ namespace Veerdonk.ProjectileSystem
             }
             FlushHomingLocks();
             SyncViewRadius(entity);
+        }
+
+        /// <summary>Applies one modifier of a stage list, as many times as <see cref="SimulationBridge.ProcGate"/> answers (ADR-069).</summary>
+        void ApplyModifier(IModifier modifier, int index, RecipeStage stage)
+        {
+            ModifierContext context = Bridge.ModifierContext;
+            context.ModifierSlot = index;
+            IModifierProcGate gate = Bridge.ProcGate;
+            if (gate == null)
+            {
+                modifier.Apply(context);
+                return;
+            }
+
+            int procs;
+            switch (modifier)
+            {
+                case AreaEffect area when !area.WouldAct(context):
+                case GroundField ground when !ground.WouldAct():
+                case Multiply multiply when !multiply.WouldAct():
+                case ApplyStatus _ when !ApplyStatus.WouldAct(context):
+                    return;
+                case AreaEffect _:
+                case GroundField _:
+                case Multiply _:
+                case ApplyStatus _:
+                    procs = AskProcs(gate, modifier, stage);
+                    for (int p = 0; p < procs; p++)
+                        modifier.Apply(context);
+                    return;
+                case Pierce _:
+                    if (!Pierce.WouldSpend(context))
+                        return;
+                    procs = AskProcs(gate, modifier, stage);
+                    if (procs == 1)
+                        modifier.Apply(context);
+                    else if (procs > 1)
+                        Pierce.PassKeepingCharge(context);
+                    return;
+                case Bounce _:
+                    if (!Bounce.WouldSpend(context))
+                        return;
+                    procs = AskProcs(gate, modifier, stage);
+                    if (procs == 1)
+                        modifier.Apply(context);
+                    else if (procs > 1)
+                        Bounce.BounceKeepingCharge(context);
+                    return;
+                case Multicast multicast:
+                    procs = AskProcs(gate, modifier, stage);
+                    long total = (long)Math.Max(multicast.Count, 1) + procs - 1;
+                    multicast.Apply(context, total > int.MaxValue ? int.MaxValue : (int)total);
+                    return;
+                default:
+                    modifier.Apply(context);
+                    return;
+            }
+        }
+
+        int AskProcs(IModifierProcGate gate, IModifier modifier, RecipeStage stage)
+        {
+            ModifierContext context = Bridge.ModifierContext;
+            int procs = gate.Procs(new ModifierProc(
+                context.InstanceId,
+                modifier,
+                stage,
+                context.HasHit,
+                context.Hit,
+                context.MultiplyDepth));
+            return procs > 0 ? procs : 0;
         }
 
         void FlushHomingLocks()
@@ -1349,6 +1488,7 @@ namespace Veerdonk.ProjectileSystem
                 Spread = projectile.Spread,
                 IntervalSeconds = projectile.IntervalSeconds,
                 MultiplyGenerationsLeft = projectile.MultiplyGenerationsLeft,
+                MultiplyDepth = projectile.MultiplyDepth,
                 HomingTarget = homing,
                 HomingIgnoredTarget = ignored,
                 HomingIgnoredPassed = projectile.HomingHasIgnoredTarget && projectile.HomingIgnoredPassed,
@@ -1381,22 +1521,32 @@ namespace Veerdonk.ProjectileSystem
             return new Vector3(value.x, value.y, value.z);
         }
 
+        sealed class OccupancyState
+        {
+            public readonly TargetSet Inside = new TargetSet();
+            public int Flush;
+            public float Radius;
+        }
+
         readonly struct OccupancyKey : IEquatable<OccupancyKey>
         {
-            public OccupancyKey(ProjectileId instance, int channel, int slot)
+            public OccupancyKey(ProjectileId instance, int channel, int slot, int ordinal)
             {
                 Instance = instance;
                 Channel = channel;
                 Slot = slot;
+                Ordinal = ordinal;
             }
 
             public ProjectileId Instance { get; }
             public int Channel { get; }
             public int Slot { get; }
+            public int Ordinal { get; }
 
             public bool Equals(OccupancyKey other)
             {
-                return Instance == other.Instance && Channel == other.Channel && Slot == other.Slot;
+                return Instance == other.Instance && Channel == other.Channel && Slot == other.Slot
+                    && Ordinal == other.Ordinal;
             }
 
             public override bool Equals(object obj) => obj is OccupancyKey other && Equals(other);
@@ -1407,7 +1557,8 @@ namespace Veerdonk.ProjectileSystem
                 {
                     int hash = Instance.GetHashCode();
                     hash = (hash * 397) ^ Channel;
-                    return (hash * 397) ^ Slot;
+                    hash = (hash * 397) ^ Slot;
+                    return (hash * 397) ^ Ordinal;
                 }
             }
         }

@@ -423,6 +423,17 @@ namespace Veerdonk.ProjectileSystem
         }
 
         /// <inheritdoc />
+        public IModifierProcGate ProcGate
+        {
+            get => bridge.ProcGate;
+            set
+            {
+                ThrowIfDisposed();
+                bridge.ProcGate = value;
+            }
+        }
+
+        /// <inheritdoc />
         public int AddShieldSphere(Vector3 center, float radius)
         {
             ThrowIfDisposed();
@@ -760,6 +771,7 @@ namespace Veerdonk.ProjectileSystem
                 RemainingPierce = remainingPierce,
                 RemainingBounce = remainingBounce,
                 MultiplyGenerationsLeft = multiplyLeft,
+                MultiplyDepth = request.MultiplyDepth,
                 HomingHasTarget = request.HomingTarget.IsAssigned,
                 HomingTargetId = request.HomingTarget.Id,
                 HomingHasIgnoredTarget = request.HomingFallbackSet,

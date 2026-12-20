@@ -345,6 +345,12 @@ namespace Veerdonk.ProjectileSystem
             public float TurnRadius;
         }
 
+        /// <summary>False when <see cref="Apply"/> would spawn no child.</summary>
+        internal bool WouldAct()
+        {
+            return Count > 0 && Pattern.ResolveCount(Count) > 0;
+        }
+
         static bool ContinuesPastTarget(ModifierContext context)
         {
             if (context.PierceAtContact <= 0)

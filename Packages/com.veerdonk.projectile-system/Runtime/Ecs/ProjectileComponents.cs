@@ -22,6 +22,7 @@ namespace Veerdonk.ProjectileSystem
         public int RemainingPierce;
         public int RemainingBounce;
         public int MultiplyGenerationsLeft;
+        public int MultiplyDepth;
         public bool HomingHasTarget;
         public TargetId HomingTargetId;
         public bool HomingHasIgnoredTarget;
