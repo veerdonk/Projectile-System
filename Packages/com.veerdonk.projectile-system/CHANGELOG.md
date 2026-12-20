@@ -5,6 +5,16 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.27] - 2026-12-20
+
+### Added
+
+- `Bounce.RetargetRadius` (meters, default 0) and `Bounce(int count, float retargetRadius)` (ADR-070, veerdonk/Projectile-System#124). With a finite radius above 0, a bounce on a World or Target hit turns the shot, at its current speed, toward the nearest target published with `SetHitTarget` (sphere or capsule) whose aim point, the point Homing steers to, is within the radius of the hit point in 3D and in sight of it, instead of reflecting. The target just hit and the shot's `SpawnRequest.IgnoreTarget` are skipped; a target hit earlier can be picked again. Only PhysX colliders on `HitLayers` that are not triggers, not `IDamageable`, not projectile views, and not in the shot's `IgnoreColliders` block the sight line; other targets and shield spheres do not. With no candidate in range or in sight the shot reflects as before. The charge is spent either way, and a proc gate answer of 2 or more turns the shot keeping it. Arc turns without a ballistic solve and keeps its gravity; Hitscan and Beam start their next segment toward the target, and the `AimBeam` redraw draws the same path. Collider-only targets, homing-only poses, and targets whose aim point is not finite are not candidates. The lookup uses the hit-target catalog's broad phase and allocates nothing. 0 behaves exactly as before.
+
+### Tests
+
+- `BounceRetargetTests`: World and Target hits turning toward the nearest target at the shot's speed, the target just hit and the shooter skipped, a target hit earlier picked again, 3D distance to the aim point and a capsule's homing height, ties in publish order, out of range and out of sight reflecting, the next candidate in sight, Pierce with Bounce, a gated bounce keeping its charge, Arc keeping gravity, Hitscan and Beam (pulse and `AimBeam` redraw), PhysX sight blocked by a wall and by the wall just hit but not by a target collider, non-finite aim points skipped, the broad phase matching the linear scan, and no allocation per bounce.
+
 ## [0.2.26] - 2026-12-20
 
 ### Added

@@ -13,6 +13,7 @@ namespace Veerdonk.ProjectileSystem
         Collider[] overlapBuffer = new Collider[BufferSize];
         Collider[] skinBuffer = new Collider[BufferSize * 4];
         RaycastHit[] castBuffer = new RaycastHit[BufferSize];
+        RaycastHit[] sightBuffer = new RaycastHit[BufferSize];
         readonly Dictionary<ProjectileId, Collider> ignoreColliderByInstance = new Dictionary<ProjectileId, Collider>();
         readonly Dictionary<ProjectileId, PierceContact> pierceContactByInstance = new Dictionary<ProjectileId, PierceContact>();
         readonly Dictionary<ProjectileId, PierceContact> concaveExitByInstance = new Dictionary<ProjectileId, PierceContact>();
@@ -93,6 +94,36 @@ namespace Veerdonk.ProjectileSystem
 
             surface = default;
             return false;
+        }
+
+        public bool InSight(ProjectileId instanceId, Vector3 from, Vector3 to)
+        {
+            Vector3 delta = to - from;
+            float distance = delta.magnitude;
+            if (!float.IsFinite(distance))
+                return false;
+            if (distance <= 1e-6f)
+                return true;
+
+            int count;
+            while ((count = Physics.RaycastNonAlloc(from, delta / distance, sightBuffer, distance, Layers, QueryTriggerInteraction.Ignore)) == sightBuffer.Length
+                   && Grow(ref sightBuffer))
+            {
+            }
+
+            ignoreSetByInstance.TryGetValue(instanceId, out List<Collider> ignoreSet);
+            for (int i = 0; i < count; i++)
+            {
+                Collider collider = sightBuffer[i].collider;
+                if (collider == null || !collider.enabled || InSet(ignoreSet, collider) || IsPresentation(collider))
+                    continue;
+                if (collider.GetComponentInParent<IDamageable>() != null)
+                    continue;
+
+                return false;
+            }
+
+            return true;
         }
 
         public void CopyIgnore(ProjectileId from, ProjectileId to)

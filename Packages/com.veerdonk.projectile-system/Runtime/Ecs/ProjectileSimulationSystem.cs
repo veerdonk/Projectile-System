@@ -753,13 +753,18 @@ namespace Veerdonk.ProjectileSystem
                             projectile.RemainingPierce--;
                             cancel = true;
                             break;
-                        case Bounce when projectile.RemainingBounce > 0:
+                        case Bounce bounce when projectile.RemainingBounce > 0:
                             projectile.RemainingBounce--;
                             Vector3 vel = ToVector3(em.GetComponentData<ProjectileVelocity>(entity).Value);
-                            Vector3 reflected = Vector3.Reflect(vel, hit.Normal);
+                            Vector3 leave = bounce.Leave(
+                                vel,
+                                hit,
+                                Bridge.ModifierContext?.HitTargets,
+                                Bridge.HitQuery,
+                                new ProjectileId(projectile.Id));
                             em.SetComponentData(entity, new ProjectileVelocity
                             {
-                                Value = new float3(reflected.x, reflected.y, reflected.z)
+                                Value = new float3(leave.x, leave.y, leave.z)
                             });
                             cancel = true;
                             break;
@@ -1407,14 +1412,14 @@ namespace Veerdonk.ProjectileSystem
                     else if (procs > 1)
                         Pierce.PassKeepingCharge(context);
                     return;
-                case Bounce _:
+                case Bounce bounce:
                     if (!Bounce.WouldSpend(context))
                         return;
                     procs = AskProcs(gate, modifier, stage);
                     if (procs == 1)
                         modifier.Apply(context);
                     else if (procs > 1)
-                        Bounce.BounceKeepingCharge(context);
+                        bounce.BounceKeepingCharge(context);
                     return;
                 case Multicast multicast:
                     procs = AskProcs(gate, modifier, stage);
