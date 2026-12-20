@@ -6,6 +6,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
     sealed class ScriptedHitQuery : IHitQuery
     {
         readonly List<OverlapBody> overlapBodies = new List<OverlapBody>();
+        readonly List<(Vector3 center, float radius)> sightBlockers = new List<(Vector3 center, float radius)>();
         HitInfo? queued;
         bool hasQueued;
         bool filterInstance;
@@ -118,6 +119,30 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             hasQueued = false;
             queued = null;
             filterInstance = false;
+            return true;
+        }
+
+        /// <summary>A sphere that blocks <see cref="IHitQuery.InSight"/> as world geometry would.</summary>
+        public void AddSightBlocker(Vector3 center, float radius)
+        {
+            sightBlockers.Add((center, radius));
+        }
+
+        public int SightTests { get; private set; }
+
+        public bool InSight(ProjectileId instanceId, Vector3 from, Vector3 to)
+        {
+            SightTests++;
+            Vector3 segment = to - from;
+            float lengthSq = segment.sqrMagnitude;
+            for (int i = 0; i < sightBlockers.Count; i++)
+            {
+                (Vector3 center, float radius) = sightBlockers[i];
+                float t = lengthSq > 1e-12f ? Mathf.Clamp01(Vector3.Dot(center - from, segment) / lengthSq) : 0f;
+                if ((from + segment * t - center).sqrMagnitude <= radius * radius)
+                    return false;
+            }
+
             return true;
         }
 

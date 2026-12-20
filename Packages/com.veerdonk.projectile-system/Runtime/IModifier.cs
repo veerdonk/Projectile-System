@@ -37,9 +37,11 @@ namespace Veerdonk.ProjectileSystem
 
         internal HitTargetCatalog HitTargets { get; set; }
 
+        internal IHitQuery HitQuery { get; set; }
+
         internal ModifierContext CreateNested()
         {
-            return new ModifierContext(pendingSpawns, HomingCatalog) { HitTargets = HitTargets };
+            return new ModifierContext(pendingSpawns, HomingCatalog) { HitTargets = HitTargets, HitQuery = HitQuery };
         }
 
         internal void TakeRandom(ModifierContext from)

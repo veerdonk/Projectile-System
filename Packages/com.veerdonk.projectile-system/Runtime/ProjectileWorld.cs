@@ -75,6 +75,7 @@ namespace Veerdonk.ProjectileSystem
             this.hitQuery.HitTargets = hitTargets;
             modifierContext = new ModifierContext(pendingSpawns, homingCatalog, seed);
             modifierContext.HitTargets = hitTargets;
+            modifierContext.HitQuery = this.hitQuery;
             groundFields = new GroundFieldSet(
                 this.hitQuery,
                 createViews,

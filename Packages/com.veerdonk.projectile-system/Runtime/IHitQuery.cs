@@ -19,6 +19,13 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         bool TryPierceExit(ProjectileId instanceId, Vector3 travel, out Vector3 surface);
 
+        /// <summary>
+        /// True when no world collider lies on the segment <paramref name="from"/> to <paramref name="to"/> (Bounce
+        /// retarget, ADR-070). Targets, triggers, views, the instance's ignore set, published volumes, and shield
+        /// spheres do not block. Colliders outside the hit layers do not either.
+        /// </summary>
+        bool InSight(ProjectileId instanceId, Vector3 from, Vector3 to);
+
         /// <summary>Sphere overlap of Targets for AreaEffect. Ignores World and other projectiles. Skips Strong.</summary>
         void Overlap(ProjectileId instanceId, Vector3 center, float radius, List<HitInfo> results);
 

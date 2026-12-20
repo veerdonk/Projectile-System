@@ -26,6 +26,7 @@ namespace Veerdonk.ProjectileSystem
         int candidateCount;
         float maxExtent;
         int deadSlots;
+        Vector3 withinCenter;
 
         public HitTargetCatalog(bool broadPhase = true)
         {
@@ -340,6 +341,44 @@ namespace Veerdonk.ProjectileSystem
                 Vector3 axis = ClosestOnAxis(volume, center);
                 results.Add(BuildOverlap(instanceId, center, volume, axis, delta, disk.Normal));
             }
+        }
+
+        // Keeps, in slot order, the volumes whose aim point is within radius of center; read them with WithinAt
+        // before the next query (ADR-070).
+        internal int GatherWithin(Vector3 center, float radius)
+        {
+            candidateCount = 0;
+            if (!PulseClock.IsUsableRadius(radius) || !IsFinite(center))
+                return 0;
+
+            Compact();
+            if (!GatherCells(center.x, center.z, center.x, center.z, radius))
+                GatherAll();
+
+            float limit = radius * radius;
+            int kept = 0;
+            for (int c = 0; c < candidateCount; c++)
+            {
+                int slot = candidates[c];
+                NarrowPhaseTests++;
+                // Written so a non-finite aim point is dropped too.
+                if (!((volumes[slot].Aim - center).sqrMagnitude <= limit))
+                    continue;
+
+                candidates[kept++] = slot;
+            }
+
+            candidateCount = kept;
+            withinCenter = center;
+            return kept;
+        }
+
+        internal void WithinAt(int index, out TargetId id, out Vector3 aim, out float sqrDistance)
+        {
+            Volume volume = volumes[candidates[index]];
+            id = volume.Id;
+            aim = volume.Aim;
+            sqrDistance = (aim - withinCenter).sqrMagnitude;
         }
 
         bool TryFind(TargetId id, out Volume volume)
