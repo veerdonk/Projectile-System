@@ -159,7 +159,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         [TestCase(0, 0)]
         [TestCase(1, 2)]
         [TestCase(2, 4)]
-        public void Multiply_OnHit_SpawnsOneChildSetPerProc(int answer, int children)
+        public void Multiply_OnHit_SpawnsCountChildrenPerProc(int answer, int children)
         {
             Recipe child = SimulationTestHelper.CreateRecipe("gate-multiply-child", speed: 8f, lifetime: 2f);
             var multiply = new Multiply(2, child);
@@ -215,6 +215,138 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 Assert.AreEqual(1, gate.Asked.Count);
                 Assert.AreEqual(0, world.ActiveCount);
             }
+        }
+
+        static List<SpawnInfo> SplitOnWorldHit(Multiply multiply, int? answer, Action<ProjectileWorld> setup = null)
+        {
+            Recipe parent = SimulationTestHelper.CreateRecipe("gate-split", speed: 20f, onHit: new IModifier[] { multiply });
+            (ProjectileWorld world, ScriptedHitQuery hits) = SimulationTestHelper.CreateWorld(parent);
+            using (world)
+            {
+                if (answer.HasValue)
+                    world.ProcGate = new ScriptedGate { Answer = _ => answer.Value };
+                setup?.Invoke(world);
+                var children = new List<SpawnInfo>();
+                world.Spawned += info =>
+                {
+                    if (info.Cause == SpawnCause.Multiply)
+                        children.Add(info);
+                };
+
+                Fire(world, parent);
+                hits.Queue(HitKind.World, new Vector3(0f, 0f, 2f), Vector3.back);
+                world.Tick(0.1f);
+                return children;
+            }
+        }
+
+        static void AssertSameLayout(List<SpawnInfo> expected, List<SpawnInfo> actual)
+        {
+            Assert.AreEqual(expected.Count, actual.Count);
+            for (int i = 0; i < expected.Count; i++)
+            {
+                Assert.Less((expected[i].Position - actual[i].Position).magnitude, 1e-5f, "position of child " + i);
+                Assert.Less((expected[i].Direction - actual[i].Direction).magnitude, 1e-5f, "direction of child " + i);
+            }
+        }
+
+        static void AssertDistinctPositions(List<SpawnInfo> children)
+        {
+            for (int i = 0; i < children.Count; i++)
+            {
+                for (int j = i + 1; j < children.Count; j++)
+                    Assert.Greater((children[i].Position - children[j].Position).magnitude, 1e-3f, "children " + i + " and " + j);
+            }
+        }
+
+        static GridMultiplyPattern FiveCellGrid()
+        {
+            var grid = new GridMultiplyPattern();
+            grid.AssignLayout(3, 2f, new[] { 0, 2, 0, 5, 1, 3, 0, 4, 0 });
+            return grid;
+        }
+
+        [TestCase("square")]
+        [TestCase("circle")]
+        public void Multiply_TwoProcs_LaysOutTwiceTheCountInOnePattern(string patternName)
+        {
+            Recipe child = SimulationTestHelper.CreateRecipe("gate-layout-child", speed: 8f, lifetime: 2f);
+            Func<IMultiplyPattern> pattern = () => patternName == "square" ? (IMultiplyPattern)new SquarePattern() : new CirclePattern();
+
+            List<SpawnInfo> procced = SplitOnWorldHit(new Multiply(3, child, 1f, pattern()), 2);
+            List<SpawnInfo> larger = SplitOnWorldHit(new Multiply(6, child, 1f, pattern()), null);
+
+            Assert.AreEqual(6, procced.Count);
+            AssertDistinctPositions(procced);
+            AssertSameLayout(larger, procced);
+        }
+
+        [Test]
+        public void Multiply_TwoProcs_RandomCircle_PlacesEveryChildApart()
+        {
+            Recipe child = SimulationTestHelper.CreateRecipe("gate-random-child", speed: 8f, lifetime: 2f);
+
+            List<SpawnInfo> procced = SplitOnWorldHit(new Multiply(3, child, 3f, new RandomCirclePattern()), 2);
+
+            Assert.AreEqual(6, procced.Count);
+            AssertDistinctPositions(procced);
+        }
+
+        [Test]
+        public void Multiply_Procs_OnAGrid_TakeTheNextNumberedCellsThenStop()
+        {
+            Recipe child = SimulationTestHelper.CreateRecipe("gate-grid-child", speed: 8f, lifetime: 2f);
+
+            List<SpawnInfo> twice = SplitOnWorldHit(new Multiply(2, child, 20f, FiveCellGrid()), 2);
+            List<SpawnInfo> fourCells = SplitOnWorldHit(new Multiply(4, child, 20f, FiveCellGrid()), null);
+            List<SpawnInfo> thrice = SplitOnWorldHit(new Multiply(2, child, 20f, FiveCellGrid()), 3);
+            List<SpawnInfo> fiveCells = SplitOnWorldHit(new Multiply(5, child, 20f, FiveCellGrid()), null);
+
+            Assert.AreEqual(4, twice.Count);
+            AssertDistinctPositions(twice);
+            AssertSameLayout(fourCells, twice);
+            Assert.AreEqual(5, thrice.Count);
+            AssertSameLayout(fiveCells, thrice);
+        }
+
+        [TestCase("square")]
+        [TestCase("grid")]
+        public void Multiply_OneProc_KeepsTheUngatedLayout(string patternName)
+        {
+            Recipe child = SimulationTestHelper.CreateRecipe("gate-one-child", speed: 8f, lifetime: 2f);
+            Func<IMultiplyPattern> pattern = () => patternName == "square" ? (IMultiplyPattern)new SquarePattern() : FiveCellGrid();
+
+            List<SpawnInfo> gated = SplitOnWorldHit(new Multiply(3, child, 1f, pattern()), 1);
+            List<SpawnInfo> ungated = SplitOnWorldHit(new Multiply(3, child, 1f, pattern()), null);
+
+            Assert.AreEqual(3, gated.Count);
+            AssertSameLayout(ungated, gated);
+        }
+
+        [Test]
+        public void Multiply_ZeroProcs_SpawnsNoChildren()
+        {
+            Recipe child = SimulationTestHelper.CreateRecipe("gate-zero-child", speed: 8f, lifetime: 2f);
+
+            Assert.AreEqual(0, SplitOnWorldHit(new Multiply(3, child, 1f), 0).Count);
+        }
+
+        [Test]
+        public void Multiply_TwoProcs_LocksRotateOverEveryChild()
+        {
+            Recipe child = SimulationTestHelper.CreateRecipe("gate-lock-child", speed: 8f, lifetime: 2f);
+            var multiply = new Multiply(2, child, 1f, null, MultiplyDirection.Surface, 10f);
+            var locks = new List<TargetId>();
+
+            List<SpawnInfo> children = SplitOnWorldHit(multiply, 2, w =>
+            {
+                for (int i = 1; i <= 4; i++)
+                    w.SetHomingCandidate(new TargetId(i), new Vector3(i, 0f, 2f));
+                w.HomingLocked += info => locks.Add(info.TargetId);
+            });
+
+            Assert.AreEqual(4, children.Count);
+            CollectionAssert.AreEqual(new[] { new TargetId(1), new TargetId(2), new TargetId(3), new TargetId(4) }, locks);
         }
 
         [TestCase(0, HitOutcome.Ended, 0, 2)]

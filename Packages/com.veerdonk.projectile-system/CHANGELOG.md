@@ -5,6 +5,16 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.28] - 2026-12-21
+
+### Changed
+
+- **Behavior change:** a `Multiply` the proc gate answers n for applies once with `Count × n` children laid out in one pattern, as a Multiply with that Count would, instead of n copies of the same pattern on top of each other (ADR-071, game card veerdonk/UntitledTowerGame#1631). `SquarePattern` and `CirclePattern` use their larger layouts, `RandomCirclePattern` places every child in the same disk apart from the others, and `GridMultiplyPattern` takes the next numbered cells and stops at the last one (its cone spreads over the farthest cell in use). `LockRange` locks rotate over all `Count × n` children. An answer of 1, or no gate, is unchanged; 0 spawns nothing.
+
+### Tests
+
+- `ModifierProcGateTests`: two procs of a Square and a Circle Multiply matching a Multiply of twice the Count at distinct positions, a RandomCircle placing every child apart, a grid taking the next numbered cells and stopping at the last, one proc keeping the ungated layout, zero procs spawning nothing, and locks rotating over every child.
+
 ## [0.2.27] - 2026-12-20
 
 ### Added
