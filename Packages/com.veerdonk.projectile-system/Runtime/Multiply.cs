@@ -156,14 +156,24 @@ namespace Veerdonk.ProjectileSystem
         /// <inheritdoc />
         public void Apply(ModifierContext context)
         {
+            Apply(context, 1);
+        }
+
+        /// <summary>
+        /// One pattern application for <paramref name="procs"/> procs (ADR-071): the pattern lays out
+        /// <c>Count * procs</c> children, as a Multiply with that Count would, and the locks rotate over all of them.
+        /// </summary>
+        internal void Apply(ModifierContext context, int procs)
+        {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
-            if (Count <= 0)
+            if (Count <= 0 || procs <= 0)
                 return;
 
+            long requested = (long)Count * procs;
             IMultiplyPattern layout = Pattern;
-            int n = layout.ResolveCount(Count);
+            int n = layout.ResolveCount(requested > int.MaxValue ? int.MaxValue : (int)requested);
             if (n <= 0)
                 return;
 

@@ -1395,9 +1395,12 @@ namespace Veerdonk.ProjectileSystem
                 case Multiply multiply when !multiply.WouldAct():
                 case ApplyStatus _ when !ApplyStatus.WouldAct(context):
                     return;
+                case Multiply multiply:
+                    procs = AskProcs(gate, modifier, stage);
+                    multiply.Apply(context, procs);
+                    return;
                 case AreaEffect _:
                 case GroundField _:
-                case Multiply _:
                 case ApplyStatus _:
                     procs = AskProcs(gate, modifier, stage);
                     for (int p = 0; p < procs; p++)
