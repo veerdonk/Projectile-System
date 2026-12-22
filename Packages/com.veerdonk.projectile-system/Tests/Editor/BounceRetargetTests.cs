@@ -943,6 +943,111 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             }
         }
 
+        static readonly Quaternion Slope = Quaternion.Euler(0f, 0f, 25f);
+        static readonly Vector3 SlopeOrigin = new Vector3(0f, 400f, 0f);
+
+        /// <summary>A 25 degree slope rising along x: flush 4 m pieces, or one ramp with a second block 0.03 m under its face.</summary>
+        static void Hill(PhysicsTestScene scene, bool pieces, bool concave)
+        {
+            if (!pieces)
+            {
+                Slab(scene, new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1f, 60f), concave);
+                Slab(scene, new Vector3(0f, -0.53f, 0f), new Vector3(60f, 1f, 60f), concave);
+                return;
+            }
+
+            for (int i = -5; i <= 5; i++)
+            {
+                for (int k = -5; k <= 5; k++)
+                    Slab(scene, new Vector3(4f * i, -0.5f, 4f * k), new Vector3(4f, 1f, 4f), concave);
+            }
+        }
+
+        static void Slab(PhysicsTestScene scene, Vector3 onSlope, Vector3 size, bool concave)
+        {
+            GameObject slab = scene.Cube(SlopeOrigin + Slope * onSlope, name: "Slab");
+            slab.transform.rotation = Slope;
+            slab.transform.localScale = size;
+            if (concave)
+                MakeConcave(slab);
+        }
+
+        // Lands 0.1 m below the seam between two pieces.
+        static List<HitInfo> ShootTheHill(ProjectileWorld world, Delivery delivery, float radius, Vector3 along)
+        {
+            Vector3 land = SlopeOrigin + Slope * new Vector3(1.9f, 0f, 0.3f);
+            SetEnemy(world, SlopeOrigin + Slope * (new Vector3(1.9f, 0f, 0.3f) + along * 10f), 1f);
+            Recipe recipe = SimulationTestHelper.CreateRecipe(
+                "hill",
+                speed: Speed,
+                lifetime: 3f,
+                radius: radius,
+                onHit: new IModifier[] { new Bounce(1, 30f) });
+            recipe.Delivery = delivery;
+            recipe.MaxRange = 40f;
+            var seen = new List<HitInfo>();
+            world.Hit += info => seen.Add(info);
+            Vector3 into = Slope * Vector3.down;
+            world.Spawn(new SpawnRequest { Recipe = recipe, Position = land - into * 2f, Direction = into });
+            for (int i = 0; i < 120 && seen.Count < 2 && world.ActiveCount > 0; i++)
+                world.Tick(1f / 60f);
+            return seen;
+        }
+
+        [Test]
+        public void PhysX_AHillOfSeveralColliders_LetsATurnedShotLeave_UphillDownhillAndAcross(
+            [Values] bool pieces,
+            [Values] bool concave,
+            [Values(0.25f, 0.5f)] float radius)
+        {
+            foreach (Delivery delivery in new[] { Delivery.Straight, Delivery.Hitscan })
+            {
+                foreach (Vector3 along in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+                {
+                    using (var scene = new PhysicsTestScene())
+                    {
+                        Hill(scene, pieces, concave);
+                        PhysicsTestScene.Settle();
+
+                        List<HitInfo> seen = ShootTheHill(scene.World(), delivery, radius, along);
+
+                        string label = $"{delivery} {along}";
+                        Assert.AreEqual(2, seen.Count, label);
+                        Assert.AreEqual(HitOutcome.Bounced, seen[0].Outcome, label);
+                        Assert.AreEqual(HitKind.Target, seen[1].Kind, label);
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void PhysX_AHillThatRisesOverTheCentreLine_StopsATurnedShot([Values(0.25f, 0.5f)] float radius)
+        {
+            using (var scene = new PhysicsTestScene())
+            {
+                Hill(scene, pieces: true, concave: false);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                bool raised = false;
+                world.Hit += _ =>
+                {
+                    if (raised)
+                        return;
+                    raised = true;
+                    GameObject steeper = scene.Cube(SlopeOrigin + Slope * new Vector3(7f, 0f, 0.3f), name: "Steeper");
+                    steeper.transform.rotation = Quaternion.Euler(0f, 0f, 55f);
+                    steeper.transform.localScale = new Vector3(4f, 1f, 6f);
+                    PhysicsTestScene.Settle();
+                };
+
+                List<HitInfo> seen = ShootTheHill(world, Delivery.Straight, radius, Vector3.right);
+
+                Assert.AreEqual(2, seen.Count);
+                Assert.AreEqual(HitKind.World, seen[1].Kind);
+                Assert.Greater((seen[1].Point - seen[0].Point).magnitude, 2f);
+            }
+        }
+
         static void MakeConcave(GameObject cube)
         {
             Object.DestroyImmediate(cube.GetComponent<Collider>());
