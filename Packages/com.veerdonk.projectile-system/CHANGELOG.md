@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests
 
-- `InnerContactTests`: contacts in order with their number, point, and outcome, the shot ending at the contact with no charge left, none asked leaving the charges, asked after `Hit`, the gate answering 0, 1, and 2, nothing asked for an ended, bounced, World, or area hit, a handler retiring the shot, an explosion that replaces the direct hit, points clamped to the line, non-finite points, the contact cap, `MaxRange`, a shield, Hitscan, Beam pulse and redraw, `PredictPath`, and no allocation.
+- `InnerContactTests`: contacts in order with their number, point, and outcome, the shot ending at the contact with no charge left, none asked leaving the charges, asked after `Hit`, the gate answering 0, 1, and 2, nothing asked for an ended, bounced, or World hit, a handler retiring the shot, an explosion that replaces the direct hit asking once, OnExpire children at the contact, an `AimBeam` redraw inside another shot's hit, points clamped to the line, non-finite points, the contact cap, `MaxRange`, a shield, Hitscan, Beam pulse and redraw, `PredictPath`, and no allocation.
 
 ## [0.2.28] - 2026-12-21
 

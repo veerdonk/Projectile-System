@@ -1098,25 +1098,40 @@ namespace Veerdonk.ProjectileSystem
             return false;
         }
 
-        /// <summary>Runs only the Pierce modifiers of <paramref name="onHit"/> for an inner contact. True when the shot goes on.</summary>
+        /// <summary>
+        /// Runs only the Pierce modifiers of <paramref name="onHit"/> for an inner contact. True when the shot goes on. A redraw
+        /// leaves the shared context alone: a handler may call <c>AimBeam</c> while another shot's hit still resolves.
+        /// </summary>
         bool SpendInnerPierce(Entity entity, IModifier[] onHit, in HitInfo contact, bool redraw)
         {
-            BindContext(entity, hasHit: true, contact, dt: 0f);
-            ModifierContext context = Bridge.ModifierContext;
-            for (int i = 0; i < onHit.Length; i++)
+            bool passes = false;
+            Projectile projectile = EntityManager.GetComponentData<Projectile>(entity);
+            if (redraw)
             {
-                if (!(onHit[i] is Pierce))
-                    continue;
-                if (redraw)
-                    onHit[i].Apply(context);
-                else
-                    ApplyModifier(onHit[i], i, RecipeStage.OnHit);
+                for (int i = 0; i < onHit.Length; i++)
+                {
+                    if (!(onHit[i] is Pierce) || projectile.RemainingPierce <= 0)
+                        continue;
+                    projectile.RemainingPierce--;
+                    passes = true;
+                }
+            }
+            else
+            {
+                BindContext(entity, hasHit: true, contact, dt: 0f);
+                ModifierContext context = Bridge.ModifierContext;
+                for (int i = 0; i < onHit.Length; i++)
+                {
+                    if (onHit[i] is Pierce)
+                        ApplyModifier(onHit[i], i, RecipeStage.OnHit);
+                }
+
+                projectile.RemainingPierce = context.RemainingPierce;
+                passes = context.CancelDespawn;
             }
 
-            Projectile projectile = EntityManager.GetComponentData<Projectile>(entity);
-            projectile.RemainingPierce = context.RemainingPierce;
             EntityManager.SetComponentData(entity, projectile);
-            return context.CancelDespawn;
+            return passes;
         }
 
         static HitOutcome ResolveOutcome(in Projectile before, in Projectile after, ModifierContext context)

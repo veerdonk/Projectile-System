@@ -509,7 +509,7 @@ namespace Veerdonk.ProjectileSystem
             return false;
         }
 
-        /// <summary>The line of the Beam or Hitscan resolved last, muzzle first.</summary>
+        /// <summary>The line of the Beam resolved last, muzzle first.</summary>
         internal System.Collections.Generic.IReadOnlyList<Vector3> LastBeamPoints => simulation.BeamPoints;
 
         internal bool TryGetGravity(ProjectileId id, out float gravity)

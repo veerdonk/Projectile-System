@@ -260,12 +260,64 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         [Test]
         public void ExplosionReplacingTheDirectHit_StillMakesContacts()
         {
-            Recipe recipe = Bolt(new Pierce(1), new AreaEffect(3f));
+            Recipe recipe = Bolt(new Pierce(1), new AreaEffect(3f, includeDirectHit: false));
             recipe.EffectRadius = 1f;
-            using Shot shot = new Shot(recipe, new Depths(6f)).Fire(recipe);
+            var source = new Depths(6f);
+            using Shot shot = new Shot(recipe, source).Fire(recipe);
+            Assert.AreEqual(2, shot.Hits.Count);
+            Assert.AreEqual(HitSource.Area, shot.Hits[0].Source);
+            Assert.AreEqual(1, source.Asked.Count);
             HitInfo last = shot.Hits[shot.Hits.Count - 1];
             AssertInner(last, 6f, 10, HitOutcome.Ended);
             Assert.AreEqual(1, shot.Ends.Count);
+        }
+
+        [TestCase(1, 1)]
+        [TestCase(3, 0)]
+        public void OnExpireChildren_SpawnAtTheContact(int pierce, int contactProcs)
+        {
+            Recipe child = SimulationTestHelper.CreateRecipe("inner-child", speed: 0f, radius: 0.1f);
+            Recipe recipe = SimulationTestHelper.CreateRecipe(
+                "inner-parent",
+                onHit: new IModifier[] { new Pierce(pierce) },
+                onExpire: new IModifier[] { new Multiply(1, child) });
+            using var shot = new Shot(recipe, new Depths(5.5f));
+            shot.World.ProcGate = new FixedGate { Answer = proc => proc.Hit.Inner && proc.Modifier is Pierce ? contactProcs : 1 };
+            var spawns = new List<SpawnInfo>();
+            shot.World.Spawned += info => spawns.Add(info);
+            shot.Fire(recipe);
+
+            Assert.AreEqual(5.5f, shot.Ends[0].Position.z, 1e-3f);
+            Assert.AreEqual(2, spawns.Count);
+            Assert.AreEqual(5.5f, spawns[1].Position.z, 0.3f);
+        }
+
+        [Test]
+        public void RedrawInsideAnotherShotsHit_LeavesThatShotAlone()
+        {
+            Recipe beam = Line(Delivery.Beam, new Pierce(2));
+            Recipe bolt = Bolt(new Pierce(3), new AreaEffect(3f));
+            bolt.EffectRadius = 1f;
+            var source = new Answering
+            {
+                Answer = query => query.Index == 0 && query.Direction.x > 0.5f
+                    ? new InnerContact { Point = query.Last.Point + query.Direction }
+                    : (InnerContact?)null
+            };
+            using var shot = new Shot(bolt, source);
+            shot.World.SetHitTarget(new TargetId(2), new Vector3(6f, 0f, 0f), 1f);
+            ProjectileId beamId = shot.World.Spawn(new SpawnRequest { Recipe = beam, Position = Vector3.zero, Direction = Vector3.right });
+            shot.Hits.Clear();
+            shot.World.Hit += info =>
+            {
+                if (info.Source == HitSource.Direct && info.TargetId.Equals(A))
+                    shot.World.AimBeam(beamId, Vector3.zero, Vector3.right);
+            };
+            shot.Fire(bolt);
+
+            Assert.AreEqual(2, shot.Hits.Count);
+            Assert.AreEqual(HitSource.Area, shot.Hits[1].Source);
+            Assert.AreEqual(0, shot.Ends.Count);
         }
 
         [Test]

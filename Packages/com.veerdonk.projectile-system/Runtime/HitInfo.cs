@@ -15,7 +15,7 @@ namespace Veerdonk.ProjectileSystem
     /// <summary>How a <see cref="HitInfo"/> was produced. Direct is the movement cast; Area is an AreaEffect or GroundField pulse; OccupancyEnter/Exit are occupancy tracking.</summary>
     public enum HitSource
     {
-        /// <summary>Movement SphereCast contact.</summary>
+        /// <summary>Movement SphereCast contact, or a contact inside the target it pierced (<see cref="HitInfo.Inner"/>).</summary>
         Direct,
         /// <summary>AreaEffect sphere or GroundField disk pulse.</summary>
         Area,
