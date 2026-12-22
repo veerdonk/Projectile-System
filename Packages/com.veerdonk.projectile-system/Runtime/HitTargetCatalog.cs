@@ -21,6 +21,9 @@ namespace Veerdonk.ProjectileSystem
         readonly Dictionary<ProjectileId, IgnoredContact> ignored = new Dictionary<ProjectileId, IgnoredContact>();
         readonly HashSet<ProjectileId> holdRelease = new HashSet<ProjectileId>();
         readonly Dictionary<ProjectileId, ShooterSkip> shooters = new Dictionary<ProjectileId, ShooterSkip>();
+        // The targets an instance hit, each once, the longest ago first (ADR-073).
+        readonly Dictionary<ProjectileId, List<TargetId>> hitOrder = new Dictionary<ProjectileId, List<TargetId>>();
+        readonly Stack<List<TargetId>> spareHitOrders = new Stack<List<TargetId>>();
         readonly bool broadPhase;
         int[] candidates = new int[64];
         int candidateCount;
@@ -184,6 +187,40 @@ namespace Veerdonk.ProjectileSystem
             shooters.Remove(instanceId);
             ignored.Remove(instanceId);
             holdRelease.Remove(instanceId);
+            ForgetHits(instanceId);
+        }
+
+        public void RememberHit(ProjectileId instanceId, TargetId id)
+        {
+            List<TargetId> order = HitOrderFor(instanceId);
+            order.Remove(id);
+            order.Add(id);
+        }
+
+        /// <summary>The targets the instance hit, each once, the longest ago first. Null when it hit none.</summary>
+        internal List<TargetId> HitsOf(ProjectileId instanceId)
+        {
+            return hitOrder.TryGetValue(instanceId, out List<TargetId> order) ? order : null;
+        }
+
+        List<TargetId> HitOrderFor(ProjectileId instanceId)
+        {
+            if (!hitOrder.TryGetValue(instanceId, out List<TargetId> order))
+            {
+                order = spareHitOrders.Count > 0 ? spareHitOrders.Pop() : new List<TargetId>(16);
+                hitOrder.Add(instanceId, order);
+            }
+
+            return order;
+        }
+
+        void ForgetHits(ProjectileId instanceId)
+        {
+            if (!hitOrder.Remove(instanceId, out List<TargetId> order))
+                return;
+
+            order.Clear();
+            spareHitOrders.Push(order);
         }
 
         public void ReleaseIfSeparated(ProjectileId instanceId, Vector3 origin, float radius)
@@ -226,6 +263,7 @@ namespace Veerdonk.ProjectileSystem
         {
             ignored.Remove(instanceId);
             holdRelease.Remove(instanceId);
+            ForgetHits(instanceId);
             if (shooters.TryGetValue(instanceId, out ShooterSkip shooter))
                 shooters[instanceId] = new ShooterSkip(shooter.Id, active: true);
         }
@@ -236,6 +274,14 @@ namespace Veerdonk.ProjectileSystem
                 return;
             if (shooters.TryGetValue(from, out ShooterSkip shooter))
                 shooters[to] = shooter;
+            if (hitOrder.TryGetValue(from, out List<TargetId> order))
+            {
+                List<TargetId> copy = HitOrderFor(to);
+                copy.Clear();
+                for (int i = 0; i < order.Count; i++)
+                    copy.Add(order[i]);
+            }
+
             if (!ignored.TryGetValue(from, out IgnoredContact contact))
                 return;
 

@@ -146,6 +146,14 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             return true;
         }
 
+        public void PassOverGround(ProjectileId instanceId, Vector3 from, float distance)
+        {
+        }
+
+        public void EndGroundPass(ProjectileId instanceId, bool keepIgnore)
+        {
+        }
+
         public bool TryPierceExit(ProjectileId instanceId, Vector3 travel, out Vector3 surface)
         {
             if (hitTargets != null && hitTargets.TryPierceExit(instanceId, travel, out surface))

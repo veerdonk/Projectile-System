@@ -9,11 +9,15 @@ namespace Veerdonk.ProjectileSystem
         const int BufferSize = 16;
         const int MaxBufferSize = 1024;
         const float Skin = 0.01f;
+        // The contact normal's upward part. Below it (a side steeper than 60 degrees) the body leans on a wall.
+        const float MinGroundNormalY = 0.5f;
 
         Collider[] overlapBuffer = new Collider[BufferSize];
         Collider[] skinBuffer = new Collider[BufferSize * 4];
         RaycastHit[] castBuffer = new RaycastHit[BufferSize];
         RaycastHit[] sightBuffer = new RaycastHit[BufferSize];
+        RaycastHit[] groundBuffer = new RaycastHit[BufferSize];
+        readonly Dictionary<ProjectileId, GroundPass> groundPassByInstance = new Dictionary<ProjectileId, GroundPass>();
         readonly Dictionary<ProjectileId, Collider> ignoreColliderByInstance = new Dictionary<ProjectileId, Collider>();
         readonly Dictionary<ProjectileId, PierceContact> pierceContactByInstance = new Dictionary<ProjectileId, PierceContact>();
         readonly Dictionary<ProjectileId, PierceContact> concaveExitByInstance = new Dictionary<ProjectileId, PierceContact>();
@@ -26,6 +30,59 @@ namespace Veerdonk.ProjectileSystem
         public int Layers { get; set; } = ~0;
 
         public bool TryCast(ProjectileId instanceId, Vector3 origin, Vector3 direction, float distance, float radius, out HitInfo hit)
+        {
+            float pass = GroundPassLeft(instanceId, origin);
+            if (pass < 0f || distance <= 2f * radius || direction.sqrMagnitude <= 1e-12f)
+                return TryCastLeg(instanceId, origin, direction, distance, radius, pass, out hit);
+
+            // A cast reports a collider once, at its first contact. So a long cast stops where the centre's line runs into
+            // the world and where the pass ends, and looks again from there: the ground passed over may rise farther on.
+            Vector3 along = direction.normalized;
+            float clear = CentreClear(instanceId, origin, along, Mathf.Min(pass, distance)) - radius - Skin;
+            float done = 0f;
+            if (clear > radius && clear < distance)
+            {
+                if (TryCastLeg(instanceId, origin, direction, clear, radius, pass, out hit))
+                    return true;
+                done = clear;
+            }
+
+            if (pass > done && pass < distance)
+            {
+                if (TryCastLeg(instanceId, origin + along * done, direction, pass - done, radius, pass - done, out hit))
+                    return true;
+                done = pass;
+            }
+
+            float left = pass - done;
+            if (left <= 0f)
+                DropGroundIgnore(instanceId);
+            return TryCastLeg(instanceId, origin + along * done, direction, distance - done, radius, left > 0f ? left : -1f, out hit);
+        }
+
+        // Distance to the first world collider on the ray, or reach when there is none.
+        float CentreClear(ProjectileId instanceId, Vector3 origin, Vector3 direction, float reach)
+        {
+            int count = Raycast(origin, direction, reach);
+            ignoreSetByInstance.TryGetValue(instanceId, out List<Collider> ignoreSet);
+            float clear = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                if (sightBuffer[i].distance < clear && BlocksSight(sightBuffer[i].collider, ignoreSet))
+                    clear = sightBuffer[i].distance;
+            }
+
+            return clear;
+        }
+
+        bool TryCastLeg(
+            ProjectileId instanceId,
+            Vector3 origin,
+            Vector3 direction,
+            float distance,
+            float radius,
+            float passGround,
+            out HitInfo hit)
         {
             bool hold = holdIgnore.Remove(instanceId);
             HitTargets?.ReleaseIfSeparated(instanceId, origin, radius);
@@ -40,6 +97,12 @@ namespace Veerdonk.ProjectileSystem
             int overlapCount = OverlapSphere(origin, radius, Layers, ref overlapBuffer);
 
             Vector3 incoming = direction.sqrMagnitude > 1e-12f ? direction.normalized : Vector3.forward;
+            if (passGround >= 0f
+                && ignore != null
+                && IsPlainWorld(ignore)
+                && ignore.Raycast(new Ray(origin, incoming), out _, Mathf.Min(passGround, distance + radius)))
+                ignore = null;
+
             HitInfo publishedHit = default;
             float publishedTravel = 0f;
             float publishedClose = 0f;
@@ -53,7 +116,7 @@ namespace Veerdonk.ProjectileSystem
                 out publishedTravel,
                 out publishedClose);
 
-            if (TryPickOverlap(instanceId, origin, incoming, radius, overlapCount, ignore, ignoreSet, out hit, out Collider hitCollider, out float overlapClose)
+            if (TryPickOverlap(instanceId, origin, incoming, radius, overlapCount, ignore, ignoreSet, passGround, distance, out hit, out Collider hitCollider, out float overlapClose)
                 && (!published || publishedTravel > 1e-4f || overlapClose <= publishedClose))
             {
                 ignoreColliderByInstance[instanceId] = hitCollider;
@@ -66,7 +129,7 @@ namespace Veerdonk.ProjectileSystem
 
             int castCount = SphereCast(origin, radius, incoming, distance);
 
-            if (TryPickCast(instanceId, origin, incoming, radius, castCount, ignore, ignoreSet, out hit, out hitCollider, out float castTravel)
+            if (TryPickCast(instanceId, origin, incoming, radius, castCount, ignore, ignoreSet, passGround, distance, out hit, out hitCollider, out float castTravel)
                 && (!published || castTravel <= publishedTravel))
             {
                 ignoreColliderByInstance[instanceId] = hitCollider;
@@ -105,25 +168,112 @@ namespace Veerdonk.ProjectileSystem
             if (distance <= 1e-6f)
                 return true;
 
+            int count = Raycast(from, delta / distance, distance);
+            ignoreSetByInstance.TryGetValue(instanceId, out List<Collider> ignoreSet);
+            for (int i = 0; i < count; i++)
+            {
+                if (BlocksSight(sightBuffer[i].collider, ignoreSet))
+                    return false;
+            }
+
+            return true;
+        }
+
+        int Raycast(Vector3 from, Vector3 direction, float distance)
+        {
             int count;
-            while ((count = Physics.RaycastNonAlloc(from, delta / distance, sightBuffer, distance, Layers, QueryTriggerInteraction.Ignore)) == sightBuffer.Length
+            while ((count = Physics.RaycastNonAlloc(from, direction, sightBuffer, distance, Layers, QueryTriggerInteraction.Ignore)) == sightBuffer.Length
                    && Grow(ref sightBuffer))
             {
             }
 
-            ignoreSetByInstance.TryGetValue(instanceId, out List<Collider> ignoreSet);
-            for (int i = 0; i < count; i++)
-            {
-                Collider collider = sightBuffer[i].collider;
-                if (collider == null || !collider.enabled || InSet(ignoreSet, collider) || IsPresentation(collider))
-                    continue;
-                if (collider.GetComponentInParent<IDamageable>() != null)
-                    continue;
+            return count;
+        }
 
-                return false;
+        static bool BlocksSight(Collider collider, List<Collider> ignoreSet)
+        {
+            return collider != null
+                && collider.enabled
+                && !InSet(ignoreSet, collider)
+                && !IsPresentation(collider)
+                && collider.GetComponentInParent<IDamageable>() == null;
+        }
+
+        public void PassOverGround(ProjectileId instanceId, Vector3 from, float distance)
+        {
+            groundPassByInstance[instanceId] = new GroundPass(from, distance);
+        }
+
+        public void EndGroundPass(ProjectileId instanceId, bool keepIgnore)
+        {
+            if (groundPassByInstance.Remove(instanceId) && !keepIgnore)
+                DropGroundIgnore(instanceId);
+        }
+
+        // A level shot never stops touching the ground it left, and a wall may be part of the same collider.
+        void DropGroundIgnore(ProjectileId instanceId)
+        {
+            if (ignoreColliderByInstance.TryGetValue(instanceId, out Collider ignore) && ignore != null && IsPlainWorld(ignore))
+                ignoreColliderByInstance.Remove(instanceId);
+        }
+
+        // How far the instance still passes over ground, or -1 when it does not.
+        float GroundPassLeft(ProjectileId instanceId, Vector3 origin)
+        {
+            if (!groundPassByInstance.TryGetValue(instanceId, out GroundPass pass))
+                return -1f;
+
+            float left = pass.Distance - Vector3.Distance(pass.From, origin);
+            if (left > 0f)
+                return left;
+
+            EndGroundPass(instanceId, keepIgnore: false);
+            return -1f;
+        }
+
+        // The body touches the collider, or already overlaps it, with its lower half and on a face that is no wall, and the
+        // centre's line does not run into it.
+        bool PassesOver(Collider collider, Vector3 origin, Vector3 incoming, float radius, float centreReach)
+        {
+            return IsClearedGround(collider, origin, incoming, centreReach) && RestsOn(collider, origin, radius);
+        }
+
+        static bool PassesOver(in RaycastHit touch, Vector3 origin, Vector3 incoming, float radius, float centreReach)
+        {
+            float centre = origin.y + incoming.y * touch.distance;
+            return centre - touch.point.y > MinGroundNormalY * radius
+                && IsClearedGround(touch.collider, origin, incoming, centreReach);
+        }
+
+        static bool IsClearedGround(Collider collider, Vector3 origin, Vector3 incoming, float centreReach)
+        {
+            return !collider.Raycast(new Ray(origin, incoming), out _, centreReach) && IsPlainWorld(collider);
+        }
+
+        static bool IsPlainWorld(Collider collider)
+        {
+            return ReadProtection(collider) == ProtectionLevel.None && collider.GetComponentInParent<IDamageable>() == null;
+        }
+
+        // An overlap has no contact point, so the body is lowered onto the collider from above.
+        bool RestsOn(Collider collider, Vector3 body, float radius)
+        {
+            float lift = 2f * radius + Skin;
+            int mask = 1 << collider.gameObject.layer;
+            int count;
+            while ((count = Physics.SphereCastNonAlloc(body + Vector3.up * lift, radius, Vector3.down, groundBuffer, lift + Skin, mask, QueryTriggerInteraction.Ignore)) == groundBuffer.Length
+                   && Grow(ref groundBuffer))
+            {
             }
 
-            return true;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit ground = groundBuffer[i];
+                if (ground.collider == collider)
+                    return ground.distance > 0f && ground.normal.y > MinGroundNormalY && ground.point.y < body.y;
+            }
+
+            return false;
         }
 
         public void CopyIgnore(ProjectileId from, ProjectileId to)
@@ -190,6 +340,7 @@ namespace Veerdonk.ProjectileSystem
             pierceContactByInstance.Remove(instanceId);
             concaveExitByInstance.Remove(instanceId);
             holdIgnore.Remove(instanceId);
+            groundPassByInstance.Remove(instanceId);
         }
 
         public void HoldIgnore(ProjectileId instanceId)
@@ -338,6 +489,8 @@ namespace Veerdonk.ProjectileSystem
             int count,
             Collider ignore,
             List<Collider> ignoreSet,
+            float passGround,
+            float distance,
             out HitInfo hit,
             out Collider hitCollider,
             out float closeness)
@@ -377,9 +530,12 @@ namespace Veerdonk.ProjectileSystem
 
                 if (distSq >= closeness)
                     continue;
+                if (passGround >= 0f && PassesOver(collider, origin, incoming, radius, Mathf.Min(passGround, distance + radius)))
+                    continue;
 
                 closeness = distSq;
                 hit = BuildHit(instanceId, collider, origin, incoming, radius, point, reported);
+                hit.ContactNormal = reported.normalized;
                 hitCollider = collider;
                 found = true;
             }
@@ -395,6 +551,8 @@ namespace Veerdonk.ProjectileSystem
             int count,
             Collider ignore,
             List<Collider> ignoreSet,
+            float passGround,
+            float distance,
             out HitInfo hit,
             out Collider hitCollider,
             out float travel)
@@ -413,9 +571,16 @@ namespace Veerdonk.ProjectileSystem
 
                 if (rayHit.distance >= travel)
                     continue;
+                if (rayHit.distance <= passGround
+                    && (rayHit.distance > 0f
+                        ? PassesOver(rayHit, origin, incoming, radius, Mathf.Min(passGround, distance + radius))
+                        : PassesOver(collider, origin, incoming, radius, Mathf.Min(passGround, distance + radius))))
+                    continue;
 
                 travel = rayHit.distance;
                 hit = BuildHit(instanceId, collider, origin, incoming, radius, rayHit.point, rayHit.normal);
+                if (rayHit.distance > 0f)
+                    hit.ContactNormal = (origin + incoming * rayHit.distance - rayHit.point).normalized;
                 hitCollider = collider;
                 found = true;
             }
@@ -705,6 +870,18 @@ namespace Veerdonk.ProjectileSystem
             if (Vector3.Dot(normal, incomingDir) > 0f)
                 normal = -normal;
             return normal;
+        }
+
+        readonly struct GroundPass
+        {
+            public GroundPass(Vector3 from, float distance)
+            {
+                From = from;
+                Distance = distance;
+            }
+
+            public Vector3 From { get; }
+            public float Distance { get; }
         }
 
         readonly struct PierceContact

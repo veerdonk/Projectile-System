@@ -5,6 +5,21 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.30] - 2026-12-22
+
+### Changed
+
+- **Behavior change:** a `Bounce` with a `RetargetRadius` turns toward a target the shot has not hit yet, nearest first, and only then toward the ones it hit, the longest ago first (ADR-073, game card veerdonk/UntitledTowerGame#1660). Before, it took the nearest one but the target just hit, so two bounces went back and forth between two targets with a third in range. Range, the target just hit, and the shooter work as before, and with no candidate the shot still reflects. A Direct hit counts as hit by the shot, a pierced one included; area damage does not. A spawned child (`Multiply`, `Multicast`, `RequestSpawn`) starts with what its parent had hit and keeps its own order from there. Each Beam pulse starts afresh, and the `AimBeam` redraw draws the pulse's path.
+
+### Fixed
+
+- A shot that a `Bounce` turned toward a target ended at once when the ground was made of more than one collider, for example floor tiles over a ground plane: it left the hit point with its lower half in the ground, and only the collider it had hit was skipped. A turned shot now leaves from where its body met the surface, a radius and 5 mm off the point it touched, and its sight test starts there too. Toward an aim point lower than that over the surface it flies level instead of sinking into the ground, and a target whose aim point its body is already at is skipped (ADR-073).
+- On its way a turned shot passes over ground that its lower half touches on a face of at most 60 degrees while its centre's line clears it (a swell, a kerb, a tile edge), up to twice the distance to the target's aim point, also after a hit it pierces. A wall, a steep rock, a ceiling, a prop beside it, and ground that rises into the centre's line still stop it, as does a collider with an `IProjectileProtection` level. An Arc still turns without a ballistic solve, so it reaches only a target near enough for its gravity: at 15 m/s and 9.81 m/s², about 7 m for an aim point 1 m up.
+
+### Tests
+
+- `BounceRetargetTests`: a third target before the first again on Straight, Arc, and Hitscan, the longest ago hit next once all were hit, an unhit target out of range or sight, a pierced target counting and area damage not, a `Multiply` child, a new shot, each Beam pulse with its `AimBeam` redraw, and on PhysX tiles over a plane: a floor hit reaching a low and a high aim point on Straight, Hitscan, and Beam, an Arc with gravity reaching a near target and not a far one, a target hit low over the floor, a target running away, a target pierced on the way, a raised tile edge and a step of a few millimetres, a seam 0.5 to 3 m from the hit point on the flat and uphill, uneven ground of one mesh, a steep rock beside the line, a floor and wall of one mesh, a wall end the shot scraped, a target left through or grazed in steps of 5 mm, a shot straight down through an enemy, a 25 degree hill of flush pieces or of two blocks left uphill, downhill, and across, a hill that rises over the centre's line, a low prop beside the shot, a wall the body touches, a wall raised after the bounce, a wall of the ground's own mesh on a long cast and on a Hitscan bent by Homing, a shield reflecting the shot, the pass ending at twice the distance, and no allocation.
+
 ## [0.2.29] - 2026-12-22
 
 ### Added

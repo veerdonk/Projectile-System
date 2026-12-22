@@ -26,6 +26,19 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         bool InSight(ProjectileId instanceId, Vector3 from, Vector3 to);
 
+        /// <summary>
+        /// Until the instance is <paramref name="distance"/> from <paramref name="from"/>, <see cref="TryCast"/> skips
+        /// world colliders its body touches with its lower half while its centre's line clears them (ADR-073). A hit it pierces
+        /// does not end that; <see cref="EndGroundPass"/> does.
+        /// </summary>
+        void PassOverGround(ProjectileId instanceId, Vector3 from, float distance);
+
+        /// <summary>
+        /// For a shot that turned some other way: it meets the ground again. Unless <paramref name="keepIgnore"/>, for a shot
+        /// that turned off the collider it just hit, that includes the ground the pass started on.
+        /// </summary>
+        void EndGroundPass(ProjectileId instanceId, bool keepIgnore);
+
         /// <summary>Sphere overlap of Targets for AreaEffect. Ignores World and other projectiles. Skips Strong.</summary>
         void Overlap(ProjectileId instanceId, Vector3 center, float radius, List<HitInfo> results);
 
@@ -37,8 +50,8 @@ namespace Veerdonk.ProjectileSystem
 
         /// <summary>
         /// Child instances ignore the same collider the parent already overlapped, copy its ignore set
-        /// (<see cref="CopyIgnoreSet"/>), and copy its shooter hit-target skip as it stands (a skip the parent already cleared
-        /// starts cleared).
+        /// (<see cref="CopyIgnoreSet"/>), copy its shooter hit-target skip as it stands (a skip the parent already cleared
+        /// starts cleared), and copy the order of the targets it hit (ADR-073).
         /// </summary>
         void CopyIgnore(ProjectileId from, ProjectileId to);
 
@@ -61,20 +74,21 @@ namespace Veerdonk.ProjectileSystem
         void ReleaseIgnoreSet(ProjectileId instanceId);
 
         /// <summary>
-        /// Drops the one-slot collider skip and the post-hit published-target skip for this instance, and arms the shooter
+        /// Drops the one-slot collider skip, the post-hit published-target skip, the ground pass, and the order of the targets
+        /// hit for this instance, and arms the shooter
         /// hit-target skip again (<see cref="SpawnRequest.IgnoreTarget"/>). Beam calls this at the start of every pulse.
         /// </summary>
         void ClearIgnore(ProjectileId instanceId);
 
         /// <summary>
-        /// Drops every per-instance entry (collider skip, pierce contact, concave exit, hold) once the instance has retired.
+        /// Drops every per-instance entry (collider skip, pierce contact, concave exit, hold, ground pass) once the instance has retired.
         /// Unlike <see cref="ClearIgnore"/>, it leaves the hit-target catalog and the ignore set alone.
         /// </summary>
         void ReleaseInstance(ProjectileId instanceId);
 
         /// <summary>
         /// The next cast keeps the current skip even if the body has left the surface.
-        /// Used so a beam does not immediately hit the same wall or dummy again.
+        /// Used so a Beam, or a shot a Bounce turned toward a target, does not immediately hit the same wall or dummy again.
         /// </summary>
         void HoldIgnore(ProjectileId instanceId);
     }

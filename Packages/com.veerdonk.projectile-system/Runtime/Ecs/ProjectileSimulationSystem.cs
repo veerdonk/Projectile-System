@@ -471,6 +471,7 @@ namespace Veerdonk.ProjectileSystem
             em.SetComponentData(entity, new ProjectileCandidate { Value = p });
             if (bounce && Vector3.Dot(velocity, block.Normal) < 0f)
             {
+                Bridge.HitQuery?.EndGroundPass(new ProjectileId(projectile.Id), keepIgnore: false);
                 velocity = Vector3.Reflect(velocity, block.Normal);
                 em.SetComponentData(entity, new ProjectileVelocity { Value = new float3(velocity.x, velocity.y, velocity.z) });
             }
@@ -747,7 +748,9 @@ namespace Veerdonk.ProjectileSystem
             bool cancel = false;
             bool pierced = false;
             bool bounced = false;
+            Vector3 leaveOffset = default;
             IModifier[] onHit = recipe.OnHit;
+            RememberHit(hit);
             if (onHit != null)
             {
                 for (int i = 0; i < onHit.Length; i++)
@@ -766,9 +769,11 @@ namespace Veerdonk.ProjectileSystem
                             Vector3 leave = bounce.Leave(
                                 vel,
                                 hit,
+                                projectile.Radius,
                                 Bridge.ModifierContext?.HitTargets,
                                 Bridge.HitQuery,
-                                new ProjectileId(projectile.Id));
+                                new ProjectileId(projectile.Id),
+                                out leaveOffset);
                             em.SetComponentData(entity, new ProjectileVelocity
                             {
                                 Value = new float3(leave.x, leave.y, leave.z)
@@ -791,7 +796,7 @@ namespace Veerdonk.ProjectileSystem
             if (pierced && !bounced && ResolveInnerContacts(entity, ref last, reachInside, redraw: true) != InnerPass.Through)
                 return false;
 
-            ContinueAfterHit(entity, hit);
+            ContinueAfterHit(entity, hit, leaveOffset);
             return true;
         }
 
@@ -934,7 +939,9 @@ namespace Veerdonk.ProjectileSystem
             HitInfo ending = hit;
             if (runOnHit)
             {
+                RememberHit(hit);
                 RunStage(recipe.OnHit, RecipeStage.OnHit, entity, hasHit: true, hit, dt: 0f);
+                Vector3 leaveOffset = Bridge.ModifierContext.LeaveOffset;
                 Projectile afterHit = em.GetComponentData<Projectile>(entity);
                 Homing.ReleaseLockOnTargetHit(ref afterHit, hit);
                 em.SetComponentData(entity, afterHit);
@@ -961,7 +968,7 @@ namespace Veerdonk.ProjectileSystem
                         return false;
                     if (pass == InnerPass.Through)
                     {
-                        ContinueAfterHit(entity, hit);
+                        ContinueAfterHit(entity, hit, leaveOffset);
                         return true;
                     }
                 }
@@ -996,6 +1003,13 @@ namespace Veerdonk.ProjectileSystem
                 em.GetComponentData<Projectile>(entity),
                 runOnHit ? ExpireReason.Hit : reason);
             return false;
+        }
+
+        // Kept for every shot, not only one with a Bounce: a child with one starts from what its parent hit (ADR-073).
+        void RememberHit(in HitInfo hit)
+        {
+            if (hit.Kind == HitKind.Target)
+                Bridge.ModifierContext?.HitTargets?.RememberHit(hit.InstanceId, hit.TargetId);
         }
 
         enum InnerPass
@@ -1168,7 +1182,7 @@ namespace Veerdonk.ProjectileSystem
             });
         }
 
-        void ContinueAfterHit(Entity entity, in HitInfo hit)
+        void ContinueAfterHit(Entity entity, in HitInfo hit, Vector3 leaveOffset)
         {
             EntityManager em = EntityManager;
             Projectile projectile = em.GetComponentData<Projectile>(entity);
@@ -1176,7 +1190,8 @@ namespace Veerdonk.ProjectileSystem
             Vector3 vel = ToVector3(velocity.Value);
             Vector3 travel = vel.sqrMagnitude > 1e-12f ? vel.normalized : hit.Normal;
             float clearance = projectile.Radius + (projectile.Delivery == Delivery.Beam ? 0.08f : 0.01f);
-            Vector3 position = hit.Point + travel * clearance;
+            bool turned = leaveOffset != Vector3.zero;
+            Vector3 position = hit.Point + (turned ? leaveOffset : travel * clearance);
             Vector3 before = ToVector3(em.GetComponentData<ProjectilePosition>(entity).Value);
             if (TryFindShieldEntry(before, position, out _, out ShieldBlockInfo block))
             {
@@ -1195,11 +1210,10 @@ namespace Veerdonk.ProjectileSystem
             float3 p = new float3(position.x, position.y, position.z);
             em.SetComponentData(entity, new ProjectilePosition { Value = p });
             em.SetComponentData(entity, new ProjectileCandidate { Value = p });
-            if (projectile.Delivery == Delivery.Beam)
-            {
+            if (turned || projectile.Delivery == Delivery.Beam)
                 Bridge.HitQuery?.HoldIgnore(new ProjectileId(projectile.Id));
+            if (projectile.Delivery == Delivery.Beam)
                 return;
-            }
 
             if (Bridge.Pool.TryGetView(entity, out ProjectileView view))
             {
@@ -1495,6 +1509,7 @@ namespace Veerdonk.ProjectileSystem
             Bridge.ModifierContext.CancelDespawn = false;
             Bridge.ModifierContext.PiercedKeepingCharge = false;
             Bridge.ModifierContext.BouncedKeepingCharge = false;
+            Bridge.ModifierContext.LeaveOffset = default;
             Bridge.ModifierContext.ClearRequestedStatus();
             Bridge.ModifierContext.ClearAreaRequests();
             Bridge.ModifierContext.ClearGroundFieldRequests();
