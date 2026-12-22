@@ -363,7 +363,7 @@ namespace Veerdonk.ProjectileSystem
 
         static bool ContinuesPastTarget(ModifierContext context)
         {
-            if (context.PierceAtContact <= 0)
+            if (context.PierceAtContact <= 0 || context.Hit.Inner)
                 return false;
 
             HitInfo hit = context.Hit;

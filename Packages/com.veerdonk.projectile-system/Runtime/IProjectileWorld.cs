@@ -150,6 +150,16 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         IModifierProcGate ProcGate { get; set; }
 
+        /// <summary>
+        /// Names further contacts inside a target that a Direct hit pierced (ADR-072). Null, the default, is none. Each
+        /// contact raises a Direct <see cref="Hit"/> with <see cref="HitInfo.Inner"/> set and uses <see cref="Pierce"/> as a
+        /// hit on another target would, the proc gate included; the rest of the OnHit list does not run for it. With no
+        /// charge left the shot, or a Hitscan's or Beam's line, ends at the contact. Not asked after a hit that ended or
+        /// bounced the shot, nor for World, area, or ground hits, nor by <see cref="PredictPath"/>.
+        /// Read on every hit, so a change applies to live shots.
+        /// </summary>
+        IInnerContactSource InnerContacts { get; set; }
+
         /// <summary>Raised for each hit produced by the query pipeline.</summary>
         event Action<HitInfo> Hit;
 

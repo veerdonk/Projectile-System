@@ -15,6 +15,7 @@ namespace Veerdonk.ProjectileSystem
         public ProjectilePool Pool;
         public ModifierContext ModifierContext;
         public IModifierProcGate ProcGate;
+        public IInnerContactSource InnerContacts;
         public System.Action<HitInfo> Hit;
         public System.Action<ExpireInfo> Expired;
         public System.Action<HomingLockInfo> HomingLocked;
@@ -36,9 +37,11 @@ namespace Veerdonk.ProjectileSystem
         const int OccupancyOnInterval = 3;
         const int OccupancyOnHit = 4;
         const int OccupancyOnExpire = 5;
+        const int MaxInnerContacts = 64;
 
         List<HitInfo> overlapResults = new List<HitInfo>();
         List<Vector3> beamPoints = new List<Vector3>();
+        internal IReadOnlyList<Vector3> BeamPoints => beamPoints;
         HashSet<TargetId> seenAreaTargets = new HashSet<TargetId>();
         TargetSet occupancyCurrent = new TargetSet();
         readonly List<int> expiringIds = new List<int>();
@@ -380,9 +383,10 @@ namespace Veerdonk.ProjectileSystem
                 if (keepInstance)
                     AppendBeamSpan(origin, hit.Point);
 
+                float reachInside = remaining - Mathf.Max(0f, Vector3.Dot(hit.Point - origin, direction));
                 bool continuePolyline = raiseContacts
-                    ? Despawn(entity, runOnHit: true, hit, expireInstance: !keepInstance)
-                    : PreviewBeamContact(entity, hit);
+                    ? Despawn(entity, runOnHit: true, hit, expireInstance: !keepInstance, reachInside: reachInside)
+                    : PreviewBeamContact(entity, hit, reachInside);
                 if (!em.Exists(entity) || !em.IsEnabled(entity))
                     return;
                 if (!continuePolyline)
@@ -732,7 +736,7 @@ namespace Veerdonk.ProjectileSystem
                 AppendBeamPoint(from + step * i);
         }
 
-        bool PreviewBeamContact(Entity entity, in HitInfo hit)
+        bool PreviewBeamContact(Entity entity, in HitInfo hit, float reachInside)
         {
             if (hit.Protection == ProtectionLevel.Strong)
                 return false;
@@ -741,6 +745,8 @@ namespace Veerdonk.ProjectileSystem
             Projectile projectile = em.GetComponentData<Projectile>(entity);
             Recipe recipe = Bridge.Recipes.Get(projectile.RecipeIndex);
             bool cancel = false;
+            bool pierced = false;
+            bool bounced = false;
             IModifier[] onHit = recipe.OnHit;
             if (onHit != null)
             {
@@ -752,6 +758,7 @@ namespace Veerdonk.ProjectileSystem
                             && (hit.Kind == HitKind.Target || hit.Protection == ProtectionLevel.Basic):
                             projectile.RemainingPierce--;
                             cancel = true;
+                            pierced = true;
                             break;
                         case Bounce bounce when projectile.RemainingBounce > 0:
                             projectile.RemainingBounce--;
@@ -767,6 +774,7 @@ namespace Veerdonk.ProjectileSystem
                                 Value = new float3(leave.x, leave.y, leave.z)
                             });
                             cancel = true;
+                            bounced = true;
                             break;
                     }
                 }
@@ -777,6 +785,10 @@ namespace Veerdonk.ProjectileSystem
 
             em.SetComponentData(entity, projectile);
             if (!cancel)
+                return false;
+
+            HitInfo last = hit;
+            if (pierced && !bounced && ResolveInnerContacts(entity, ref last, reachInside, redraw: true) != InnerPass.Through)
                 return false;
 
             ContinueAfterHit(entity, hit);
@@ -899,7 +911,8 @@ namespace Veerdonk.ProjectileSystem
             bool runOnHit,
             in HitInfo hit,
             bool expireInstance = true,
-            ExpireReason reason = ExpireReason.Other)
+            ExpireReason reason = ExpireReason.Other,
+            float reachInside = float.PositiveInfinity)
         {
             EntityManager em = EntityManager;
             if (!em.Exists(entity) || !em.IsEnabled(entity))
@@ -918,6 +931,7 @@ namespace Veerdonk.ProjectileSystem
                 return false;
             }
 
+            HitInfo ending = hit;
             if (runOnHit)
             {
                 RunStage(recipe.OnHit, RecipeStage.OnHit, entity, hasHit: true, hit, dt: 0f);
@@ -926,6 +940,9 @@ namespace Veerdonk.ProjectileSystem
                 em.SetComponentData(entity, afterHit);
                 HitInfo raised = hit;
                 raised.Outcome = ResolveOutcome(projectile, afterHit, Bridge.ModifierContext);
+                bool wentThrough = raised.Outcome == HitOutcome.Pierced
+                    && afterHit.RemainingBounce >= projectile.RemainingBounce
+                    && !Bridge.ModifierContext.BouncedKeepingCharge;
                 if (!Bridge.ModifierContext.DirectHitSuppressed)
                     Bridge.Hit?.Invoke(raised);
                 if (!Bridge.ModifierContext.DirectStatusSuppressed)
@@ -937,8 +954,16 @@ namespace Veerdonk.ProjectileSystem
                 FlushGroundFields(entity);
                 if (Bridge.ModifierContext.CancelDespawn)
                 {
-                    ContinueAfterHit(entity, hit);
-                    return true;
+                    InnerPass pass = wentThrough && IsLive(entity, projectile.Id)
+                        ? ResolveInnerContacts(entity, ref ending, reachInside, redraw: false)
+                        : InnerPass.Through;
+                    if (pass == InnerPass.Retired)
+                        return false;
+                    if (pass == InnerPass.Through)
+                    {
+                        ContinueAfterHit(entity, hit);
+                        return true;
+                    }
                 }
 
                 if (!expireInstance)
@@ -951,7 +976,7 @@ namespace Veerdonk.ProjectileSystem
                 Bridge.ModifierContext.Expiring = true;
                 try
                 {
-                    RunStage(recipe.OnExpire, RecipeStage.OnExpire, entity, hasHit: runOnHit, hit, dt: 0f);
+                    RunStage(recipe.OnExpire, RecipeStage.OnExpire, entity, hasHit: runOnHit, ending, dt: 0f);
                 }
                 finally
                 {
@@ -971,6 +996,142 @@ namespace Veerdonk.ProjectileSystem
                 em.GetComponentData<Projectile>(entity),
                 runOnHit ? ExpireReason.Hit : reason);
             return false;
+        }
+
+        enum InnerPass
+        {
+            /// <summary>No contact ended the shot; it flies on past the target.</summary>
+            Through,
+            /// <summary>The shot ends at the last contact.</summary>
+            Ended,
+            /// <summary>A handler retired the shot.</summary>
+            Retired
+        }
+
+        /// <summary>
+        /// The contacts <see cref="SimulationBridge.InnerContacts"/> names past the surface hit <paramref name="last"/> (ADR-072), each
+        /// spending Pierce as a hit on another target would. On <see cref="InnerPass.Ended"/> the instance stands at the
+        /// contact, <paramref name="last"/> is that contact, and a Beam's line is drawn to it. A redraw raises nothing and,
+        /// as the rest of the redraw, does not ask the proc gate.
+        /// </summary>
+        InnerPass ResolveInnerContacts(Entity entity, ref HitInfo last, float reach, bool redraw)
+        {
+            IInnerContactSource source = Bridge.InnerContacts;
+            if (source == null || last.Kind != HitKind.Target)
+                return InnerPass.Through;
+
+            EntityManager em = EntityManager;
+            Projectile projectile = em.GetComponentData<Projectile>(entity);
+            IModifier[] onHit = Bridge.Recipes.Get(projectile.RecipeIndex).OnHit;
+            if (!HasPierce(onHit))
+                return InnerPass.Through;
+
+            Vector3 velocity = ToVector3(em.GetComponentData<ProjectileVelocity>(entity).Value);
+            if (velocity.sqrMagnitude <= 1e-12f)
+                return InnerPass.Through;
+
+            Vector3 direction = velocity.normalized;
+            Vector3 surface = last.Point;
+            last.Outcome = HitOutcome.Pierced;
+            float travelled = 0f;
+            for (int index = 0; index < MaxInnerContacts; index++)
+            {
+                if (!source.TryNext(new InnerContactQuery(last, direction, projectile.Radius, index, redraw), out InnerContact contact))
+                    return InnerPass.Through;
+
+                float along = Vector3.Dot(contact.Point - surface, direction);
+                if (float.IsNaN(along) || float.IsInfinity(along))
+                    return InnerPass.Through;
+
+                travelled = Mathf.Max(travelled, along);
+                Vector3 point = surface + direction * travelled;
+                if (travelled > reach || TryFindShieldEntry(last.Point, point, out _, out _))
+                    return InnerPass.Through;
+
+                last = new HitInfo
+                {
+                    InstanceId = last.InstanceId,
+                    Kind = last.Kind,
+                    Source = last.Source,
+                    Protection = last.Protection,
+                    Point = point,
+                    Normal = contact.Normal.sqrMagnitude > 1e-12f ? contact.Normal : -direction,
+                    TargetId = last.TargetId,
+                    Damage = projectile.Damage,
+                    CriticalChance = projectile.CriticalChance,
+                    EffectRadius = projectile.EffectRadius,
+                    Inner = true,
+                    InnerId = contact.Id
+                };
+                bool passes = SpendInnerPierce(entity, onHit, last, redraw);
+                last.Outcome = passes ? HitOutcome.Pierced : HitOutcome.Ended;
+                if (!redraw)
+                {
+                    Bridge.Hit?.Invoke(last);
+                    if (!IsLive(entity, projectile.Id))
+                        return InnerPass.Retired;
+                }
+
+                if (passes)
+                    continue;
+
+                if (projectile.Delivery == Delivery.Beam)
+                    AppendBeamSpan(surface, point);
+                AdvanceBeam(entity, point);
+                return InnerPass.Ended;
+            }
+
+            return InnerPass.Through;
+        }
+
+        static bool HasPierce(IModifier[] onHit)
+        {
+            if (onHit == null)
+                return false;
+
+            for (int i = 0; i < onHit.Length; i++)
+            {
+                if (onHit[i] is Pierce)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Runs only the Pierce modifiers of <paramref name="onHit"/> for an inner contact. True when the shot goes on. A redraw
+        /// leaves the shared context alone: a handler may call <c>AimBeam</c> while another shot's hit still resolves.
+        /// </summary>
+        bool SpendInnerPierce(Entity entity, IModifier[] onHit, in HitInfo contact, bool redraw)
+        {
+            bool passes = false;
+            Projectile projectile = EntityManager.GetComponentData<Projectile>(entity);
+            if (redraw)
+            {
+                for (int i = 0; i < onHit.Length; i++)
+                {
+                    if (!(onHit[i] is Pierce) || projectile.RemainingPierce <= 0)
+                        continue;
+                    projectile.RemainingPierce--;
+                    passes = true;
+                }
+            }
+            else
+            {
+                BindContext(entity, hasHit: true, contact, dt: 0f);
+                ModifierContext context = Bridge.ModifierContext;
+                for (int i = 0; i < onHit.Length; i++)
+                {
+                    if (onHit[i] is Pierce)
+                        ApplyModifier(onHit[i], i, RecipeStage.OnHit);
+                }
+
+                projectile.RemainingPierce = context.RemainingPierce;
+                passes = context.CancelDespawn;
+            }
+
+            EntityManager.SetComponentData(entity, projectile);
+            return passes;
         }
 
         static HitOutcome ResolveOutcome(in Projectile before, in Projectile after, ModifierContext context)

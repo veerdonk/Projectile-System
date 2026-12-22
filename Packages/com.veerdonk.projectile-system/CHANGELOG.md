@@ -5,6 +5,19 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.29] - 2026-12-22
+
+### Added
+
+- `IProjectileWorld.InnerContacts` (`IInnerContactSource`, default null), `InnerContactQuery`, and `InnerContact` (ADR-072, veerdonk/Projectile-System#128, game card veerdonk/UntitledTowerGame#1600). After a Direct hit on a Target that the shot pierced without bouncing, and after that hit's events, the package asks for the next contact inside the target, and again after each contact. Each contact raises a Direct `Hit` on the same target and uses `Pierce` as a hit on another target would, `ProcGate` included; the rest of the OnHit list does not run for it. With no charge left the shot ends at the contact: `Expired` and OnExpire are there, and a Hitscan's or Beam's line stops there, on the `AimBeam` redraw too. Nothing changes when it is null.
+- `HitInfo.Inner` and `HitInfo.InnerId`, which tell such a contact from the surface hit.
+
+**Implementers:** `IProjectileWorld` has a new member. A class of your own that implements it needs `InnerContacts`.
+
+### Tests
+
+- `InnerContactTests`: contacts in order with their number, point, and outcome, the shot ending at the contact with no charge left, none asked leaving the charges, asked after `Hit`, the gate answering 0, 1, and 2, nothing asked for an ended, bounced, or World hit, a handler retiring the shot, an explosion that replaces the direct hit asking once, OnExpire children at the contact, an `AimBeam` redraw inside another shot's hit, points clamped to the line, non-finite points, the contact cap, `MaxRange`, a shield, Hitscan, Beam pulse and redraw, `PredictPath`, and no allocation.
+
 ## [0.2.28] - 2026-12-21
 
 ### Changed

@@ -15,7 +15,7 @@ namespace Veerdonk.ProjectileSystem
     /// <summary>How a <see cref="HitInfo"/> was produced. Direct is the movement cast; Area is an AreaEffect or GroundField pulse; OccupancyEnter/Exit are occupancy tracking.</summary>
     public enum HitSource
     {
-        /// <summary>Movement SphereCast contact.</summary>
+        /// <summary>Movement SphereCast contact, or a contact inside the target it pierced (<see cref="HitInfo.Inner"/>).</summary>
         Direct,
         /// <summary>AreaEffect sphere or GroundField disk pulse.</summary>
         Area,
@@ -89,5 +89,9 @@ namespace Veerdonk.ProjectileSystem
         public float EffectRadius;
         /// <summary>What happened to the shot after this Direct hit. <see cref="HitOutcome.None"/> for Area, occupancy, and ground hits.</summary>
         public HitOutcome Outcome;
+        /// <summary>True for a contact inside the target, named by <see cref="IProjectileWorld.InnerContacts"/> (ADR-072). False for the surface hit and every other hit.</summary>
+        public bool Inner;
+        /// <summary>The game's <see cref="InnerContact.Id"/>. Only meaningful when <see cref="Inner"/> is true.</summary>
+        public int InnerId;
     }
 }
