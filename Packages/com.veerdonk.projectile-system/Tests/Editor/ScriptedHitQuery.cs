@@ -150,7 +150,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         {
         }
 
-        public void EndGroundPass(ProjectileId instanceId)
+        public void EndGroundPass(ProjectileId instanceId, bool keepIgnore)
         {
         }
 

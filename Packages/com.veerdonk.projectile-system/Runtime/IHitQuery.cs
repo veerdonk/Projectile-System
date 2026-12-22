@@ -33,8 +33,11 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         void PassOverGround(ProjectileId instanceId, Vector3 from, float distance);
 
-        /// <summary>For a shot that turned some other way: it meets the ground again.</summary>
-        void EndGroundPass(ProjectileId instanceId);
+        /// <summary>
+        /// For a shot that turned some other way: it meets the ground again. Unless <paramref name="keepIgnore"/>, for a shot
+        /// that turned off the collider it just hit, that includes the ground the pass started on.
+        /// </summary>
+        void EndGroundPass(ProjectileId instanceId, bool keepIgnore);
 
         /// <summary>Sphere overlap of Targets for AreaEffect. Ignores World and other projectiles. Skips Strong.</summary>
         void Overlap(ProjectileId instanceId, Vector3 center, float radius, List<HitInfo> results);
@@ -85,7 +88,7 @@ namespace Veerdonk.ProjectileSystem
 
         /// <summary>
         /// The next cast keeps the current skip even if the body has left the surface.
-        /// Used so a beam does not immediately hit the same wall or dummy again.
+        /// Used so a Beam, or a shot a Bounce turned toward a target, does not immediately hit the same wall or dummy again.
         /// </summary>
         void HoldIgnore(ProjectileId instanceId);
     }

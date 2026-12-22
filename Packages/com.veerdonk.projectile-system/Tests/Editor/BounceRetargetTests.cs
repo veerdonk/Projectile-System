@@ -40,10 +40,10 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             return velocity;
         }
 
-        /// <summary>The velocity of a shot turned toward <paramref name="aim"/>: its body leaves 3 cm off the surface it hit.</summary>
+        /// <summary>The velocity of a shot turned toward <paramref name="aim"/>: its body leaves 5 mm off the surface it hit.</summary>
         static Vector3 Toward(Vector3 aim, Vector3 point, Vector3 normal)
         {
-            return (aim - (point + normal * 0.28f)).normalized * Speed;
+            return (aim - (point + normal * 0.255f)).normalized * Speed;
         }
 
         static void AssertVector(Vector3 expected, Vector3 actual, float tolerance = 1e-3f)
@@ -1101,6 +1101,68 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         [Test]
+        public void PhysX_AShieldThatReflectsATurnedShot_LetsItMeetAWallOfTheMeshItLeft()
+        {
+            const float y = 400f;
+            using (var scene = new PhysicsTestScene())
+            {
+                GroundAndWall(scene, y, wall: true);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                SetEnemy(world, new Vector3(-9f, y, 0f), 0.1f);
+                world.AddShieldSphere(new Vector3(-9f, y + 0.255f, 0f), 4f);
+                var seen = new List<HitInfo>();
+                world.Hit += info => seen.Add(info);
+                world.Spawn(new SpawnRequest
+                {
+                    Recipe = StraightRecipe(new Bounce(1, 30f)),
+                    Position = new Vector3(0f, y + 3f, 0f),
+                    Direction = Vector3.down,
+                    ShieldResponse = ShieldResponse.Bounce
+                });
+                for (int i = 0; i < 200 && seen.Count < 2 && world.ActiveCount > 0; i++)
+                    world.Tick(1f / 60f);
+
+                Assert.AreEqual(2, seen.Count);
+                Assert.AreEqual(6f, seen[1].Point.x, 0.1f);
+            }
+        }
+
+        [Test]
+        public void PhysX_ATargetJustHit_IsNotHitAgainByATurnedShotInTinySteps([Values] bool collider, [Values] bool grazing)
+        {
+            const float y = 400f;
+            using (var scene = new PhysicsTestScene())
+            {
+                var first = new Vector3(0f, y, 2f);
+                ProjectileWorld world = scene.World();
+                if (collider)
+                {
+                    GameObject dummy = scene.Track(GameObject.CreatePrimitive(PrimitiveType.Sphere));
+                    dummy.transform.position = first;
+                    dummy.AddComponent<TestDamageable>().TargetId = A;
+                }
+                else
+                {
+                    world.SetHitTarget(A, first, 0.5f);
+                }
+
+                PhysicsTestScene.Settle();
+                world.SetHitTarget(B, first + (grazing ? new Vector3(4f, 0f, -0.2f) : new Vector3(0f, 0f, 4f)), 0.5f);
+                Recipe recipe = StraightRecipe(new Bounce(2, 10f));
+                var order = new List<TargetId>();
+                world.Hit += info => order.Add(info.TargetId);
+                ProjectileId id = Fire(world, recipe, new Vector3(0f, y, 0.5f));
+                for (int i = 0; i < 3000 && order.Count < 2; i++)
+                    world.Tick(0.005f / Speed);
+
+                CollectionAssert.AreEqual(new[] { A, B }, order);
+                Assert.IsTrue(world.TryGetRemaining(id, out _, out int bounce));
+                Assert.AreEqual(0, bounce);
+            }
+        }
+
+        [Test]
         public void PhysX_AWallEndTheShotScraped_DoesNotStopItTurningPastIt([Values(0.02f, 0.12f, 0.2f)] float beside)
         {
             const float y = 400f;
@@ -1530,7 +1592,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 PhysicsTestScene.Settle();
                 // The low aim point keeps the shot level, and the shield's centre is at its height: it comes back level.
                 SetEnemy(world, new Vector3(10f, y + 0.095f, 1f), 0.1f);
-                world.AddShieldSphere(new Vector3(10f, y + 0.375f, 1f), 4f);
+                world.AddShieldSphere(new Vector3(10f, y + 0.35f, 1f), 4f);
                 var seen = new List<HitInfo>();
                 world.Hit += info => seen.Add(info);
                 int blocks = 0;

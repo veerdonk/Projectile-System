@@ -14,8 +14,9 @@ namespace Veerdonk.ProjectileSystem
     [ModifierStage(RecipeStage.OnHit)]
     public sealed class Bounce : IModifier
     {
-        // More than the 1 and 2 cm within which a collider or a target just hit still counts as touched.
-        const float LeaveGap = 0.03f;
+        // Less than the 1 and 2 cm within which a collider or a target just hit still counts as touched, so a slow shot does
+        // not hit it again.
+        const float LeaveGap = 0.005f;
         // The ground pass lasts twice as far as the aim point: there the shot meets a target that ran straight away from it
         // at half its speed.
         const float PassReach = 2f;
@@ -122,7 +123,7 @@ namespace Veerdonk.ProjectileSystem
                 return direction * velocity.magnitude;
 
             offset = default;
-            sight?.EndGroundPass(instanceId);
+            sight?.EndGroundPass(instanceId, keepIgnore: true);
             return Vector3.Reflect(velocity, hit.Normal);
         }
 

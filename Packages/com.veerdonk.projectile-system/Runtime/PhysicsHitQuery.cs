@@ -55,6 +55,8 @@ namespace Veerdonk.ProjectileSystem
             }
 
             float left = pass - done;
+            if (left <= 0f)
+                DropGroundIgnore(instanceId);
             return TryCastLeg(instanceId, origin + along * done, direction, distance - done, radius, left > 0f ? left : -1f, out hit);
         }
 
@@ -202,9 +204,17 @@ namespace Veerdonk.ProjectileSystem
             groundPassByInstance[instanceId] = new GroundPass(from, distance);
         }
 
-        public void EndGroundPass(ProjectileId instanceId)
+        public void EndGroundPass(ProjectileId instanceId, bool keepIgnore)
         {
-            groundPassByInstance.Remove(instanceId);
+            if (groundPassByInstance.Remove(instanceId) && !keepIgnore)
+                DropGroundIgnore(instanceId);
+        }
+
+        // A level shot never stops touching the ground it left, and a wall may be part of the same collider.
+        void DropGroundIgnore(ProjectileId instanceId)
+        {
+            if (ignoreColliderByInstance.TryGetValue(instanceId, out Collider ignore) && ignore != null && IsPlainWorld(ignore))
+                ignoreColliderByInstance.Remove(instanceId);
         }
 
         // How far the instance still passes over ground, or -1 when it does not.
@@ -217,7 +227,7 @@ namespace Veerdonk.ProjectileSystem
             if (left > 0f)
                 return left;
 
-            groundPassByInstance.Remove(instanceId);
+            EndGroundPass(instanceId, keepIgnore: false);
             return -1f;
         }
 

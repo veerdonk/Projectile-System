@@ -471,7 +471,7 @@ namespace Veerdonk.ProjectileSystem
             em.SetComponentData(entity, new ProjectileCandidate { Value = p });
             if (bounce && Vector3.Dot(velocity, block.Normal) < 0f)
             {
-                Bridge.HitQuery?.EndGroundPass(new ProjectileId(projectile.Id));
+                Bridge.HitQuery?.EndGroundPass(new ProjectileId(projectile.Id), keepIgnore: false);
                 velocity = Vector3.Reflect(velocity, block.Normal);
                 em.SetComponentData(entity, new ProjectileVelocity { Value = new float3(velocity.x, velocity.y, velocity.z) });
             }
