@@ -89,5 +89,9 @@ namespace Veerdonk.ProjectileSystem
         public float EffectRadius;
         /// <summary>What happened to the shot after this Direct hit. <see cref="HitOutcome.None"/> for Area, occupancy, and ground hits.</summary>
         public HitOutcome Outcome;
+        /// <summary>True for a contact inside the target, named by <see cref="IProjectileWorld.InnerContacts"/> (ADR-072). False for the surface hit and every other hit.</summary>
+        public bool Inner;
+        /// <summary>The game's <see cref="InnerContact.Id"/>. Only meaningful when <see cref="Inner"/> is true.</summary>
+        public int InnerId;
     }
 }

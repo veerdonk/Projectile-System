@@ -123,10 +123,13 @@ struct HitInfo
     float CriticalChance;   // 0 or more, may exceed 1; package does not roll
     float EffectRadius;     // instance value; AreaEffect overlaps this radius (GroundField uses its own radius)
     HitOutcome Outcome;     // ADR-039. Direct: Ended / Pierced / Bounced / Continued. Area, occupancy, ground: None
+    bool Inner;             // ADR-072. A contact inside the target, named by InnerContacts; false for the surface hit
+    int InnerId;            // the game's InnerContact.Id
 }
 ```
 
 - `Target` — `IDamageable` collider **or** a published hit volume (ADR-030). Default: raise Direct `Hit` after `OnHit` unless suppressed, despawn unless `Pierce` or `Bounce` cancels despawn. Bounce still raises Direct `Hit` so dummy HP drops. `ApplyStatus` may also request a status; that is raised as `StatusApplied` **after** the `OnHit` list, not on `Hit`. `AreaEffect` may add Area Hits after that. `GroundField` may plant a disk at `Hit.Point` (on the `GroundFieldSurface` ground, else Y snapped to the ground plane)
+- **Inner contacts** (ADR-072): after a Direct Target hit that Pierce passed and that did not bounce, and after its events, `InnerContacts` is asked for the next contact inside the target, and again after each. A contact raises a Direct `Hit` with `Inner` set and runs only `Pierce`, through the proc gate; with none left the shot, or the Hitscan or Beam line, ends there. The `AimBeam` redraw asks too, raising nothing; `PredictPath` does not
 - `World` — environment. Default: despawn unless `Bounce` cancels despawn and reflects velocity around `Normal` (or retargets, ADR-070). `ApplyStatus` ignores World. `AreaEffect` on a World hit still overlaps nearby Targets. `GroundField` on a World hit still plants at `Hit.Point` (on the `GroundFieldSurface` ground, else Y snapped to the ground plane)
 - `Protection = Basic` — `OnHit` still runs (pierce and bounce consume; pierce also applies when Kind is World). `AreaEffect` still runs. `GroundField` still plants. No `ApplyStatus` for this contact. Direct `Hit` is raised with `Protection = Basic` (game/sandbox skip HP)
 - `Protection = Strong` — despawn with no Direct `Hit`, no `OnHit`, no `OnExpire`. `Expired` still fires. No field is planted
@@ -182,6 +185,7 @@ interface IProjectileWorld
     IGroundFieldSurface GroundFieldSurface { get; set; } // ADR-058. Ground point and normal for GroundField plants; null is Y = 0, up
     LayerMask HitLayers { get; set; } // ADR-065, phase 59. Layers whose colliders shots, area, ground, and PredictPath queries can hit; default every layer
     IModifierProcGate ProcGate { get; set; } // ADR-069. How many times a chance-driven modifier applies per trigger; null = once
+    IInnerContactSource InnerContacts { get; set; } // ADR-072. Further contacts inside a pierced target; null = none
     int AddShieldSphere(Vector3 center, float radius);   // ADR-061, phase 55. One-way: an inward crossing of the shot's centre stops it; 0 = rejected
     void RemoveShieldSphere(int id);
     event Action<HitInfo> Hit;
@@ -204,6 +208,10 @@ enum SpawnCause { Game, Multicast, Multiply, Other }
 
 interface IModifierProcGate { int Procs(in ModifierProc proc); } // ADR-069. Game rolls; below 0 is 0
 readonly struct ModifierProc { ProjectileId InstanceId; IModifier Modifier; RecipeStage Stage; bool HasHit; HitInfo Hit; int MultiplyDepth; }
+
+interface IInnerContactSource { bool TryNext(in InnerContactQuery query, out InnerContact contact); } // ADR-072. Asked after each contact's Hit
+readonly struct InnerContactQuery { HitInfo Last; Vector3 Direction; float Radius; int Index; bool Redraw; }
+struct InnerContact { Vector3 Point; Vector3 Normal; int Id; } // raised as Hit with Inner = true, InnerId = Id
 
 struct ExpireInfo { ProjectileId InstanceId; Vector3 Position; Vector3 Direction; ExpireReason Reason; } // pose read before the view is released
 enum ExpireReason { Lifetime, Hit, Absorbed, Despawned, HitscanEnd, Other, Blocked }

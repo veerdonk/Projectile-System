@@ -435,6 +435,17 @@ namespace Veerdonk.ProjectileSystem
         }
 
         /// <inheritdoc />
+        public IInnerContactSource InnerContacts
+        {
+            get => bridge.InnerContacts;
+            set
+            {
+                ThrowIfDisposed();
+                bridge.InnerContacts = value;
+            }
+        }
+
+        /// <inheritdoc />
         public int AddShieldSphere(Vector3 center, float radius)
         {
             ThrowIfDisposed();
@@ -497,6 +508,9 @@ namespace Veerdonk.ProjectileSystem
             radius = 0f;
             return false;
         }
+
+        /// <summary>The line of the Beam or Hitscan resolved last, muzzle first.</summary>
+        internal System.Collections.Generic.IReadOnlyList<Vector3> LastBeamPoints => simulation.BeamPoints;
 
         internal bool TryGetGravity(ProjectileId id, out float gravity)
         {
