@@ -1190,7 +1190,8 @@ namespace Veerdonk.ProjectileSystem
             Vector3 vel = ToVector3(velocity.Value);
             Vector3 travel = vel.sqrMagnitude > 1e-12f ? vel.normalized : hit.Normal;
             float clearance = projectile.Radius + (projectile.Delivery == Delivery.Beam ? 0.08f : 0.01f);
-            Vector3 position = hit.Point + (leaveOffset != Vector3.zero ? leaveOffset : travel * clearance);
+            bool turned = leaveOffset != Vector3.zero;
+            Vector3 position = hit.Point + (turned ? leaveOffset : travel * clearance);
             Vector3 before = ToVector3(em.GetComponentData<ProjectilePosition>(entity).Value);
             if (TryFindShieldEntry(before, position, out _, out ShieldBlockInfo block))
             {
@@ -1209,11 +1210,10 @@ namespace Veerdonk.ProjectileSystem
             float3 p = new float3(position.x, position.y, position.z);
             em.SetComponentData(entity, new ProjectilePosition { Value = p });
             em.SetComponentData(entity, new ProjectileCandidate { Value = p });
-            if (projectile.Delivery == Delivery.Beam)
-            {
+            if (turned || projectile.Delivery == Delivery.Beam)
                 Bridge.HitQuery?.HoldIgnore(new ProjectileId(projectile.Id));
+            if (projectile.Delivery == Delivery.Beam)
                 return;
-            }
 
             if (Bridge.Pool.TryGetView(entity, out ProjectileView view))
             {

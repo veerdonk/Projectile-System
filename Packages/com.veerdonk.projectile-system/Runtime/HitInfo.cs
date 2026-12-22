@@ -93,5 +93,7 @@ namespace Veerdonk.ProjectileSystem
         public bool Inner;
         /// <summary>The game's <see cref="InnerContact.Id"/>. Only meaningful when <see cref="Inner"/> is true.</summary>
         public int InnerId;
+        /// <summary>From the contact toward the body's centre, which <see cref="Normal"/>, the face the centre's line meets, may not be. Zero when unknown.</summary>
+        internal Vector3 ContactNormal;
     }
 }

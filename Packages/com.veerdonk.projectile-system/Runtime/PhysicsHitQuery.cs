@@ -95,6 +95,12 @@ namespace Veerdonk.ProjectileSystem
             int overlapCount = OverlapSphere(origin, radius, Layers, ref overlapBuffer);
 
             Vector3 incoming = direction.sqrMagnitude > 1e-12f ? direction.normalized : Vector3.forward;
+            if (passGround >= 0f
+                && ignore != null
+                && IsPlainWorld(ignore)
+                && ignore.Raycast(new Ray(origin, incoming), out _, Mathf.Min(passGround, distance + radius)))
+                ignore = null;
+
             HitInfo publishedHit = default;
             float publishedTravel = 0f;
             float publishedClose = 0f;
@@ -231,9 +237,12 @@ namespace Veerdonk.ProjectileSystem
 
         static bool IsClearedGround(Collider collider, Vector3 origin, Vector3 incoming, float centreReach)
         {
-            return !collider.Raycast(new Ray(origin, incoming), out _, centreReach)
-                && ReadProtection(collider) == ProtectionLevel.None
-                && collider.GetComponentInParent<IDamageable>() == null;
+            return !collider.Raycast(new Ray(origin, incoming), out _, centreReach) && IsPlainWorld(collider);
+        }
+
+        static bool IsPlainWorld(Collider collider)
+        {
+            return ReadProtection(collider) == ProtectionLevel.None && collider.GetComponentInParent<IDamageable>() == null;
         }
 
         // An overlap has no contact point, so the body is lowered onto the collider from above.
@@ -516,6 +525,7 @@ namespace Veerdonk.ProjectileSystem
 
                 closeness = distSq;
                 hit = BuildHit(instanceId, collider, origin, incoming, radius, point, reported);
+                hit.ContactNormal = reported.normalized;
                 hitCollider = collider;
                 found = true;
             }
@@ -559,6 +569,8 @@ namespace Veerdonk.ProjectileSystem
 
                 travel = rayHit.distance;
                 hit = BuildHit(instanceId, collider, origin, incoming, radius, rayHit.point, rayHit.normal);
+                if (rayHit.distance > 0f)
+                    hit.ContactNormal = (origin + incoming * rayHit.distance - rayHit.point).normalized;
                 hitCollider = collider;
                 found = true;
             }

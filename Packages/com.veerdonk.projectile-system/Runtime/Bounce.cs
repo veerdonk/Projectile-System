@@ -14,7 +14,8 @@ namespace Veerdonk.ProjectileSystem
     [ModifierStage(RecipeStage.OnHit)]
     public sealed class Bounce : IModifier
     {
-        const float Skin = 0.01f;
+        // More than the 1 and 2 cm within which a collider or a target just hit still counts as touched.
+        const float LeaveGap = 0.03f;
         // The ground pass lasts twice as far as the aim point: there the shot meets a target that ran straight away from it
         // at half its speed.
         const float PassReach = 2f;
@@ -111,11 +112,13 @@ namespace Veerdonk.ProjectileSystem
             ProjectileId instanceId,
             out Vector3 offset)
         {
-            offset = hit.Normal * (bodyRadius + Skin);
+            float gap = bodyRadius + LeaveGap;
+            Vector3 up = hit.ContactNormal != Vector3.zero ? hit.ContactNormal : hit.Normal;
+            offset = up * gap;
             if (PulseClock.IsUsableRadius(retargetRadius)
                 && targets != null
                 && sight != null
-                && TryRetarget(hit, offset, retargetRadius, targets, sight, instanceId, out Vector3 direction))
+                && TryRetarget(hit, up, gap, retargetRadius, targets, sight, instanceId, out Vector3 direction))
                 return direction * velocity.magnitude;
 
             offset = default;
@@ -127,7 +130,8 @@ namespace Veerdonk.ProjectileSystem
         // the first candidate after the one the last pass rejected, so nothing is sorted or allocated.
         static bool TryRetarget(
             in HitInfo hit,
-            Vector3 offset,
+            Vector3 up,
+            float gap,
             float radius,
             HitTargetCatalog targets,
             IHitQuery sight,
@@ -141,7 +145,7 @@ namespace Veerdonk.ProjectileSystem
 
             bool skipHit = hit.Kind == HitKind.Target;
             bool skipShooter = targets.TryGetShooter(instanceId, out TargetId shooter);
-            Vector3 from = hit.Point + offset;
+            Vector3 from = hit.Point + up * gap;
             List<TargetId> hits = targets.HitsOf(instanceId);
             var floor = new PickOrder(int.MinValue, 0f, -1);
             while (true)
@@ -152,7 +156,9 @@ namespace Veerdonk.ProjectileSystem
                 for (int i = 0; i < candidates; i++)
                 {
                     targets.WithinAt(i, out TargetId id, out Vector3 aim, out float sqrDistance);
-                    if (sqrDistance < 1e-8f || (aim - from).sqrMagnitude < 1e-8f)
+                    aim = LiftOff(aim, hit.Point, up, gap);
+                    // The body is already there, so no direction leads to it.
+                    if ((aim - from).sqrMagnitude < gap * gap)
                         continue;
                     if (skipHit && id.Equals(hit.TargetId))
                         continue;
@@ -171,7 +177,6 @@ namespace Veerdonk.ProjectileSystem
                 if (best < 0)
                     return false;
 
-                bestAim = LiftOff(bestAim, hit, offset);
                 if (sight.InSight(instanceId, from, bestAim))
                 {
                     float distance = Vector3.Distance(from, bestAim);
@@ -185,12 +190,11 @@ namespace Veerdonk.ProjectileSystem
         }
 
         // An aim point nearer to the surface just left than the body's radius would sink the body into it. The body flies
-        // level to the point above it instead, which is less than its radius away, so it still touches the aim point.
-        static Vector3 LiftOff(Vector3 aim, in HitInfo hit, Vector3 offset)
+        // level to the point above it instead, at most the gap away, so it still touches the target around it.
+        static Vector3 LiftOff(Vector3 aim, Vector3 surface, Vector3 up, float gap)
         {
-            float height = Vector3.Dot(aim - hit.Point, hit.Normal);
-            float level = Vector3.Dot(offset, hit.Normal);
-            return height > 0f && height < level ? aim + hit.Normal * (level - height) : aim;
+            float height = Vector3.Dot(aim - surface, up);
+            return height > 0f && height < gap ? aim + up * (gap - height) : aim;
         }
 
         readonly struct PickOrder
