@@ -36,7 +36,7 @@ namespace Veerdonk.ProjectileSystem
         }
 
         internal HitTargetCatalog HitTargets { get; set; }
-        /// <summary>From the hit point to where a retargeted bounce leaves, on the line its sight test used (ADR-073).</summary>
+        /// <summary>From the hit point to the body's centre where a retargeted bounce leaves, else zero (ADR-073).</summary>
         internal Vector3 LeaveOffset { get; set; }
 
         internal IHitQuery HitQuery { get; set; }

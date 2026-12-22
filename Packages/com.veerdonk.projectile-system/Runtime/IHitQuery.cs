@@ -28,7 +28,7 @@ namespace Veerdonk.ProjectileSystem
 
         /// <summary>
         /// Until the instance is <paramref name="distance"/> from <paramref name="from"/>, <see cref="TryCast"/> skips
-        /// world colliders its body only rests on from above while its centre's line clears them (ADR-073). A hit it pierces
+        /// world colliders its body touches with its lower half while its centre's line clears them (ADR-073). A hit it pierces
         /// does not end that; <see cref="EndGroundPass"/> does.
         /// </summary>
         void PassOverGround(ProjectileId instanceId, Vector3 from, float distance);

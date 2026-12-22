@@ -40,10 +40,10 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             return velocity;
         }
 
-        /// <summary>The velocity of a shot turned toward <paramref name="aim"/>: it leaves 1 cm off the surface it hit.</summary>
+        /// <summary>The velocity of a shot turned toward <paramref name="aim"/>: its body leaves 1 cm off the surface it hit.</summary>
         static Vector3 Toward(Vector3 aim, Vector3 point, Vector3 normal)
         {
-            return (aim - (point + normal * 0.01f)).normalized * Speed;
+            return (aim - (point + normal * 0.26f)).normalized * Speed;
         }
 
         static void AssertVector(Vector3 expected, Vector3 actual, float tolerance = 1e-3f)
@@ -841,6 +841,13 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             return seen;
         }
 
+        /// <summary>A step 0.08 m over the tiles, 1 m along x, across the shot's way.</summary>
+        static void Kerb(PhysicsTestScene scene, float x, float y)
+        {
+            GameObject kerb = scene.Cube(new Vector3(x, y + 0.0875f, 1f), name: "Kerb");
+            kerb.transform.localScale = new Vector3(1f, 0.175f, 4f);
+        }
+
         // The slime's capsule: it reaches a little under the ground and its aim point is low.
         static void SetEnemy(ProjectileWorld world, Vector3 ground, float aim)
         {
@@ -873,6 +880,117 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                             Assert.AreEqual(HitKind.Target, seen[1].Kind, label);
                         }
                     }
+                }
+            }
+        }
+
+        [Test]
+        public void PhysX_ASeamAnywhereOnTheWay_DoesNotEndATurnedShot(
+            [Values(0.5f, 1f, 1.5f, 2f, 3f)] float toSeam,
+            [Values(0.25f, 0.5f)] float radius)
+        {
+            const float y = 400f;
+            foreach (Delivery delivery in new[] { Delivery.Straight, Delivery.Hitscan })
+            {
+                foreach (float aim in new[] { 0.3f, 1f })
+                {
+                    using (var scene = new PhysicsTestScene())
+                    {
+                        TiledFloor(scene, y);
+                        PhysicsTestScene.Settle();
+                        ProjectileWorld world = scene.World();
+                        var land = new Vector3(5f - toSeam, y + 0.095f, 1f);
+                        SetEnemy(world, land + Vector3.right * 14f, aim);
+
+                        List<HitInfo> seen = ShootTheFloor(world, delivery, land, radius);
+
+                        Assert.AreEqual(2, seen.Count, $"{delivery} aim {aim}");
+                        Assert.AreEqual(HitKind.Target, seen[1].Kind, $"{delivery} aim {aim}");
+                    }
+                }
+
+                using (var scene = new PhysicsTestScene())
+                {
+                    Hill(scene, pieces: true, concave: false);
+                    PhysicsTestScene.Settle();
+
+                    List<HitInfo> seen = ShootTheHill(scene.World(), delivery, radius, Vector3.right, toSeam);
+
+                    Assert.AreEqual(2, seen.Count, $"{delivery} uphill");
+                    Assert.AreEqual(HitKind.Target, seen[1].Kind, $"{delivery} uphill");
+                }
+            }
+        }
+
+        [Test]
+        public void PhysX_UnevenGroundOfOneMesh_DoesNotEndATurnedShot([Values(0.25f, 0.5f)] float radius)
+        {
+            const float y = 400f;
+            foreach (Delivery delivery in new[] { Delivery.Straight, Delivery.Hitscan, Delivery.Beam })
+            {
+                using (var scene = new PhysicsTestScene())
+                {
+                    // A swell of 6 cm on the way, and a hill behind the enemy that the line runs into.
+                    var profile = new[]
+                    {
+                        new Vector2(-20f, 0f), new Vector2(1.5f, 0f), new Vector2(2.5f, 0.06f), new Vector2(3.5f, 0f),
+                        new Vector2(14f, 0f), new Vector2(24f, 8f)
+                    };
+                    var vertices = new List<Vector3>();
+                    var triangles = new List<int>();
+                    foreach (Vector2 point in profile)
+                    {
+                        int next = vertices.Count;
+                        vertices.Add(new Vector3(point.x, y + point.y, -20f));
+                        vertices.Add(new Vector3(point.x, y + point.y, 20f));
+                        if (next > 0)
+                            triangles.AddRange(new[] { next - 2, next - 1, next + 1, next - 2, next + 1, next });
+                    }
+
+                    var mesh = scene.Track(new Mesh());
+                    mesh.SetVertices(vertices);
+                    mesh.SetTriangles(triangles, 0);
+                    scene.Track(new GameObject("Uneven")).AddComponent<MeshCollider>().sharedMesh = mesh;
+                    PhysicsTestScene.Settle();
+                    ProjectileWorld world = scene.World();
+                    var land = new Vector3(0.5f, y, 1f);
+                    SetEnemy(world, land + Vector3.right * 9.5f, 0.3f);
+
+                    List<HitInfo> seen = ShootTheFloor(world, delivery, land, radius);
+
+                    Assert.AreEqual(2, seen.Count, delivery.ToString());
+                    Assert.AreEqual(HitOutcome.Bounced, seen[0].Outcome, delivery.ToString());
+                    Assert.AreEqual(HitKind.Target, seen[1].Kind, delivery.ToString());
+                }
+            }
+        }
+
+        [Test]
+        public void PhysX_ASteepRockBesideTheLine_StopsATurnedShot()
+        {
+            const float y = 400f;
+            foreach (Delivery delivery in new[] { Delivery.Straight, Delivery.Hitscan })
+            {
+                using (var scene = new PhysicsTestScene())
+                {
+                    TiledFloor(scene, y);
+                    // The body touches down a metre before the point its centre is shot at, so at z 1.
+                    // A side of 70 degrees whose foot is 0.13 m beside the line, from x 4 to x 6.
+                    Vector3 side = Quaternion.Euler(20f, 0f, 0f) * Vector3.back;
+                    GameObject rock = scene.Cube(new Vector3(5f, y + 0.095f, 1.13f) - side, name: "Rock");
+                    rock.transform.rotation = Quaternion.Euler(20f, 0f, 0f);
+                    rock.transform.localScale = new Vector3(2f, 4f, 2f);
+                    PhysicsTestScene.Settle();
+                    Assert.Greater(side.y, 0.3f);
+                    ProjectileWorld world = scene.World();
+                    var land = new Vector3(0.5f, y + 0.095f, 1f);
+                    SetEnemy(world, land + Vector3.right * 9.5f, 1f);
+
+                    List<HitInfo> seen = ShootTheFloor(world, delivery, land + Vector3.forward, radius: 0.5f);
+
+                    Assert.AreEqual(2, seen.Count, delivery.ToString());
+                    Assert.AreEqual(HitKind.World, seen[1].Kind, delivery.ToString());
+                    Assert.AreEqual(4f, seen[1].Point.x, 0.4f);
                 }
             }
         }
@@ -972,11 +1090,12 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 MakeConcave(slab);
         }
 
-        // Lands 0.1 m below the seam between two pieces.
-        static List<HitInfo> ShootTheHill(ProjectileWorld world, Delivery delivery, float radius, Vector3 along)
+        // Lands below the seam between two pieces.
+        static List<HitInfo> ShootTheHill(ProjectileWorld world, Delivery delivery, float radius, Vector3 along, float toSeam = 0.1f)
         {
-            Vector3 land = SlopeOrigin + Slope * new Vector3(1.9f, 0f, 0.3f);
-            SetEnemy(world, SlopeOrigin + Slope * (new Vector3(1.9f, 0f, 0.3f) + along * 10f), 1f);
+            var onSlope = new Vector3(2f - toSeam, 0f, 0.3f);
+            Vector3 land = SlopeOrigin + Slope * onSlope;
+            SetEnemy(world, SlopeOrigin + Slope * (onSlope + along * 10f), 1f);
             Recipe recipe = SimulationTestHelper.CreateRecipe(
                 "hill",
                 speed: Speed,
@@ -1232,8 +1351,11 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 TiledFloor(scene, y);
                 PhysicsTestScene.Settle();
                 ProjectileWorld world = scene.World();
+                Kerb(scene, 3f, y);
+                PhysicsTestScene.Settle();
+                // The low aim point keeps the shot level, and the shield's centre is at its height: it comes back level.
                 SetEnemy(world, new Vector3(10f, y + 0.095f, 1f), 0.1f);
-                world.AddShieldSphere(new Vector3(10f, y, 1f), 4f);
+                world.AddShieldSphere(new Vector3(10f, y + 0.355f, 1f), 4f);
                 var seen = new List<HitInfo>();
                 world.Hit += info => seen.Add(info);
                 int blocks = 0;
@@ -1252,7 +1374,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 Assert.AreEqual(1, blocks);
                 Assert.AreEqual(2, seen.Count);
                 Assert.AreEqual(HitKind.World, seen[1].Kind);
-                Assert.Greater(seen[1].Point.x, 5f);
+                Assert.AreEqual(3.5f, seen[1].Point.x, 0.3f);
             }
         }
 
@@ -1367,6 +1489,9 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 TiledFloor(scene, y);
                 PhysicsTestScene.Settle();
                 ProjectileWorld world = scene.World();
+                Kerb(scene, 13f, y);
+                Kerb(scene, 18f, y);
+                PhysicsTestScene.Settle();
                 SetEnemy(world, new Vector3(8f, y + 0.095f, 1f), 0.1f);
                 world.Hit += _ => world.RemoveHitTarget(A);
 
@@ -1374,7 +1499,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
 
                 Assert.AreEqual(2, seen.Count);
                 Assert.AreEqual(HitKind.World, seen[1].Kind);
-                Assert.AreEqual(15.5f, seen[1].Point.x, 0.6f);
+                Assert.AreEqual(17.5f, seen[1].Point.x, 0.3f);
             }
         }
 

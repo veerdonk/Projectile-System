@@ -32,7 +32,7 @@ Every Recipe has these lists, each ordered; modifiers in a list run in index ord
 
 **Hit then expire:** a hit that despawns the instance runs `OnHit` first, then `OnExpire`.
 
-**Pierce / bounce** are `OnHit` modifiers. They may **cancel despawn** (see Hit pipeline). Pierce inspects `HitInfo.Kind` (`Target` only). Bounce reflects any hit, or with `RetargetRadius` above 0 turns toward a published hit target in range whose aim point the hit point can see, the nearest one the shot has not hit yet, else the one it hit the longest ago; the target just hit and the shooter are skipped, and on the way the body passes over ground its centre clears (ADR-070, ADR-073). Hitscan and Beam take that direction for the next segment, the `AimBeam` redraw included.
+**Pierce / bounce** are `OnHit` modifiers. They may **cancel despawn** (see Hit pipeline). Pierce inspects `HitInfo.Kind` (`Target` only). Bounce reflects any hit, or with `RetargetRadius` above 0 turns toward a published hit target in range whose aim point it can see from where its body met the surface, the nearest one the shot has not hit yet, else the one it hit the longest ago; the target just hit and the shooter are skipped, and on the way the body passes over ground its lower half touches (ADR-070, ADR-073). Hitscan and Beam take that direction for the next segment, the `AimBeam` redraw included.
 
 `OnTravel` is one-shot setup. Continuous steering is `OnTick`. Periodic spawn or stat scale is `OnInterval`, not `OnTravel`. `Speed(n)` (and the other scale modifiers) on `OnTravel` is the spawn-time start scale; do not put them on `OnSpawn`.
 

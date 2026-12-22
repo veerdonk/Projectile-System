@@ -9,9 +9,8 @@ namespace Veerdonk.ProjectileSystem
         const int BufferSize = 16;
         const int MaxBufferSize = 1024;
         const float Skin = 0.01f;
-        // Below this a surface is a wall the body leans on, not ground under it.
-        const float MinGroundNormalY = 0.1f;
-        const float FaceProbe = 0.005f;
+        // The contact normal's upward part. Below it (a side steeper than 60 degrees) the body leans on a wall.
+        const float MinGroundNormalY = 0.5f;
 
         Collider[] overlapBuffer = new Collider[BufferSize];
         Collider[] skinBuffer = new Collider[BufferSize * 4];
@@ -216,14 +215,13 @@ namespace Veerdonk.ProjectileSystem
             return -1f;
         }
 
-        // The body lowered onto the collider from above meets a surface that faces up and lies under the body, not beside
-        // it, and the centre's line does not run into the collider.
+        // The body touches the collider, or already overlaps it, with its lower half and on a face that is no wall, and the
+        // centre's line does not run into it.
         bool PassesOver(Collider collider, Vector3 origin, Vector3 incoming, float radius, float centreReach)
         {
-            return IsClearedGround(collider, origin, incoming, centreReach) && RestsOn(collider, origin, incoming, radius);
+            return IsClearedGround(collider, origin, incoming, centreReach) && RestsOn(collider, origin, radius);
         }
 
-        // The same for a body that only now meets the collider: where it touches is known, and a sweep may miss a touch.
         static bool PassesOver(in RaycastHit touch, Vector3 origin, Vector3 incoming, float radius, float centreReach)
         {
             float centre = origin.y + incoming.y * touch.distance;
@@ -238,7 +236,8 @@ namespace Veerdonk.ProjectileSystem
                 && collider.GetComponentInParent<IDamageable>() == null;
         }
 
-        bool RestsOn(Collider collider, Vector3 body, Vector3 incoming, float radius)
+        // An overlap has no contact point, so the body is lowered onto the collider from above.
+        bool RestsOn(Collider collider, Vector3 body, float radius)
         {
             float lift = 2f * radius + Skin;
             int mask = 1 << collider.gameObject.layer;
@@ -252,32 +251,10 @@ namespace Veerdonk.ProjectileSystem
             {
                 RaycastHit ground = groundBuffer[i];
                 if (ground.collider == collider)
-                    return ground.distance > 0f && ground.normal.y > MinGroundNormalY && LiesUnder(ground, body, incoming, radius);
+                    return ground.distance > 0f && ground.normal.y > MinGroundNormalY && ground.point.y < body.y;
             }
 
             return false;
-        }
-
-        // On a slope the contact is uphill of the centre and may be higher than it. Then the surface still lies under the
-        // body when the centre's line has risen above the contact by the time it gets there, or when the centre is above
-        // the plane of the face touched. The top of a prop beside the body is neither.
-        static bool LiesUnder(in RaycastHit ground, Vector3 body, Vector3 incoming, float radius)
-        {
-            Vector3 contact = ground.point;
-            if (contact.y < body.y)
-                return true;
-
-            var toContact = new Vector2(contact.x - body.x, contact.z - body.z);
-            var travel = new Vector2(incoming.x, incoming.z);
-            float along = Vector2.Dot(toContact, travel);
-            if (along > 0f && contact.y < body.y + incoming.y * along / travel.sqrMagnitude)
-                return true;
-
-            // Just past the contact, seen from the centre: at an edge the contact's own normal is not the face's.
-            Vector2 past = toContact.normalized * FaceProbe;
-            var above = new Vector3(contact.x + past.x, contact.y + radius, contact.z + past.y);
-            return ground.collider.Raycast(new Ray(above, Vector3.down), out RaycastHit face, 2f * radius)
-                && Vector3.Dot(body - face.point, face.normal) > 0f;
         }
 
         public void CopyIgnore(ProjectileId from, ProjectileId to)
