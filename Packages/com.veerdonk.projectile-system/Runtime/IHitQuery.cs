@@ -27,11 +27,14 @@ namespace Veerdonk.ProjectileSystem
         bool InSight(ProjectileId instanceId, Vector3 from, Vector3 to);
 
         /// <summary>
-        /// Until the instance is <paramref name="distance"/> from <paramref name="from"/> or hits something,
-        /// <see cref="TryCast"/> skips world colliders its body only rests on from above while its centre's line clears
-        /// them (ADR-073).
+        /// Until the instance is <paramref name="distance"/> from <paramref name="from"/>, <see cref="TryCast"/> skips
+        /// world colliders its body only rests on from above while its centre's line clears them (ADR-073). A hit it pierces
+        /// does not end that; <see cref="EndGroundPass"/> does.
         /// </summary>
         void PassOverGround(ProjectileId instanceId, Vector3 from, float distance);
+
+        /// <summary>For a shot that turned some other way: it meets the ground again.</summary>
+        void EndGroundPass(ProjectileId instanceId);
 
         /// <summary>Sphere overlap of Targets for AreaEffect. Ignores World and other projectiles. Skips Strong.</summary>
         void Overlap(ProjectileId instanceId, Vector3 center, float radius, List<HitInfo> results);

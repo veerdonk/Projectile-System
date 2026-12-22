@@ -197,10 +197,10 @@ namespace Veerdonk.ProjectileSystem
             order.Add(id);
         }
 
-        /// <summary>-1 for a target the instance has not hit, else a rank that is lower the longer ago it was hit last.</summary>
-        internal int HitRank(ProjectileId instanceId, TargetId id)
+        /// <summary>The targets the instance hit, each once, the longest ago first. Null when it hit none.</summary>
+        internal List<TargetId> HitsOf(ProjectileId instanceId)
         {
-            return hitOrder.TryGetValue(instanceId, out List<TargetId> order) ? order.IndexOf(id) : -1;
+            return hitOrder.TryGetValue(instanceId, out List<TargetId> order) ? order : null;
         }
 
         List<TargetId> HitOrderFor(ProjectileId instanceId)

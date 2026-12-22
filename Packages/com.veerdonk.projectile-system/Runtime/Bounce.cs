@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Veerdonk.ProjectileSystem
@@ -14,6 +15,9 @@ namespace Veerdonk.ProjectileSystem
     public sealed class Bounce : IModifier
     {
         const float SightSkin = 0.01f;
+        // The ground pass lasts twice as far as the aim point: there the shot meets a target that ran straight away from it
+        // at half its speed.
+        const float PassReach = 2f;
 
         [SerializeField] int count;
 
@@ -69,7 +73,7 @@ namespace Veerdonk.ProjectileSystem
                 return;
 
             context.RemainingBounce--;
-            context.Velocity = Leave(context.Velocity, context.Hit, context.HitTargets, context.HitQuery, context.InstanceId);
+            Turn(context);
             context.CancelDespawn = true;
         }
 
@@ -80,9 +84,21 @@ namespace Veerdonk.ProjectileSystem
 
         internal void BounceKeepingCharge(ModifierContext context)
         {
-            context.Velocity = Leave(context.Velocity, context.Hit, context.HitTargets, context.HitQuery, context.InstanceId);
+            Turn(context);
             context.CancelDespawn = true;
             context.BouncedKeepingCharge = true;
+        }
+
+        void Turn(ModifierContext context)
+        {
+            context.Velocity = Leave(
+                context.Velocity,
+                context.Hit,
+                context.HitTargets,
+                context.HitQuery,
+                context.InstanceId,
+                out Vector3 offset);
+            context.LeaveOffset = offset;
         }
 
         internal Vector3 Leave(
@@ -90,14 +106,20 @@ namespace Veerdonk.ProjectileSystem
             in HitInfo hit,
             HitTargetCatalog targets,
             IHitQuery sight,
-            ProjectileId instanceId)
+            ProjectileId instanceId,
+            out Vector3 offset)
         {
+            offset = default;
             if (PulseClock.IsUsableRadius(retargetRadius)
                 && targets != null
                 && sight != null
                 && TryRetarget(hit, retargetRadius, targets, sight, instanceId, out Vector3 direction))
+            {
+                offset = hit.Normal * SightSkin;
                 return direction * velocity.magnitude;
+            }
 
+            sight?.EndGroundPass(instanceId);
             return Vector3.Reflect(velocity, hit.Normal);
         }
 
@@ -119,30 +141,29 @@ namespace Veerdonk.ProjectileSystem
             bool skipHit = hit.Kind == HitKind.Target;
             bool skipShooter = targets.TryGetShooter(instanceId, out TargetId shooter);
             Vector3 from = hit.Point + hit.Normal * SightSkin;
+            List<TargetId> hits = targets.HitsOf(instanceId);
             var floor = new PickOrder(int.MinValue, 0f, -1);
             while (true)
             {
                 int best = -1;
                 PickOrder bestOrder = default;
-                float bestDistance = 0f;
                 Vector3 bestAim = default;
                 for (int i = 0; i < candidates; i++)
                 {
                     targets.WithinAt(i, out TargetId id, out Vector3 aim, out float sqrDistance);
-                    if (sqrDistance < 1e-8f)
+                    if (sqrDistance < 1e-8f || (aim - from).sqrMagnitude < 1e-8f)
                         continue;
                     if (skipHit && id.Equals(hit.TargetId))
                         continue;
                     if (skipShooter && id.Equals(shooter))
                         continue;
 
-                    var order = new PickOrder(targets.HitRank(instanceId, id), sqrDistance, i);
+                    var order = new PickOrder(hits == null ? -1 : hits.IndexOf(id), sqrDistance, i);
                     if (!floor.Before(order) || (best >= 0 && !order.Before(bestOrder)))
                         continue;
 
                     best = i;
                     bestOrder = order;
-                    bestDistance = sqrDistance;
                     bestAim = aim;
                 }
 
@@ -151,9 +172,9 @@ namespace Veerdonk.ProjectileSystem
 
                 if (sight.InSight(instanceId, from, bestAim))
                 {
-                    float distance = Mathf.Sqrt(bestDistance);
-                    direction = (bestAim - hit.Point) / distance;
-                    sight.PassOverGround(instanceId, hit.Point, distance);
+                    float distance = Vector3.Distance(from, bestAim);
+                    direction = (bestAim - from) / distance;
+                    sight.PassOverGround(instanceId, from, distance * PassReach);
                     return true;
                 }
 
