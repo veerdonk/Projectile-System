@@ -6,7 +6,7 @@ namespace Veerdonk.ProjectileSystem
     /// <summary>
     /// <see cref="HitKind.World"/> and <see cref="HitKind.Target"/> hits consume remaining bounce and reflect
     /// velocity around <see cref="HitInfo.Normal"/>, or, with a <see cref="RetargetRadius"/>, turn it toward the
-    /// nearest published hit target in range and in sight (ADR-070). The Hit event still fires, so dummy HP still drops
+    /// published hit target in range and in sight that this shot has not hit yet or hit the longest ago (ADR-070, ADR-073). The Hit event still fires, so dummy HP still drops
     /// on Target. Despawn is cancelled while remaining is greater than 0.
     /// </summary>
     [Serializable]
@@ -17,7 +17,7 @@ namespace Veerdonk.ProjectileSystem
 
         [SerializeField] int count;
 
-        [Tooltip("Meters. Above 0, a bounce turns toward the nearest published hit target whose aim point is within this distance of the hit point and in sight of it, instead of reflecting. 0 only reflects.")]
+        [Tooltip("Meters. Above 0, a bounce turns toward a published hit target whose aim point is within this distance of the hit point and in sight of it, instead of reflecting: the nearest one this shot has not hit yet, else the one it hit the longest ago. 0 only reflects.")]
         [SerializeField] float retargetRadius;
 
         public Bounce()
@@ -43,12 +43,16 @@ namespace Veerdonk.ProjectileSystem
         }
 
         /// <summary>
-        /// Meters, default 0. When finite and above 0, a bounce looks for the nearest target published with
+        /// Meters, default 0. When finite and above 0, a bounce looks for a target published with
         /// <c>IProjectileWorld.SetHitTarget</c> or <c>SetHitTargetCapsule</c> whose aim point (the point Homing steers
         /// to) is within this distance of <see cref="HitInfo.Point"/>, skipping the target just hit and the shot's
-        /// <see cref="SpawnRequest.IgnoreTarget"/>. The first one whose aim point the hit point can see past world
+        /// <see cref="SpawnRequest.IgnoreTarget"/>. Targets the shot has not hit yet come first, nearest first, then the ones
+        /// it hit, the longest ago first (ADR-073). The first one whose aim point the hit point can see past world
         /// colliders on <c>IProjectileWorld.HitLayers</c> gets the shot, at its current speed; with none the shot
-        /// reflects. Other targets and shield spheres do not block the sight line. 0 or less only reflects.
+        /// reflects. Other targets and shield spheres do not block the sight line. On its way to that point the shot's body
+        /// passes over ground its centre clears. 0 or less only reflects.
+        /// <para>A Direct hit counts as hit by the shot, a pierced one included; area damage does not. A spawned child starts
+        /// with what its parent had hit and keeps its own order from there. Each Beam pulse starts afresh.</para>
         /// </summary>
         public float RetargetRadius
         {
@@ -97,8 +101,8 @@ namespace Veerdonk.ProjectileSystem
             return Vector3.Reflect(velocity, hit.Normal);
         }
 
-        // Tries candidates nearest first, ties in catalog order, until one is in sight. Each pass takes the nearest
-        // candidate after the one the last pass rejected, so nothing is sorted or allocated.
+        // Tries candidates by hit rank, then nearest first, ties in catalog order, until one is in sight. Each pass takes
+        // the first candidate after the one the last pass rejected, so nothing is sorted or allocated.
         static bool TryRetarget(
             in HitInfo hit,
             float radius,
@@ -115,20 +119,16 @@ namespace Veerdonk.ProjectileSystem
             bool skipHit = hit.Kind == HitKind.Target;
             bool skipShooter = targets.TryGetShooter(instanceId, out TargetId shooter);
             Vector3 from = hit.Point + hit.Normal * SightSkin;
-            float floorDistance = -1f;
-            int floorIndex = -1;
+            var floor = new PickOrder(int.MinValue, 0f, -1);
             while (true)
             {
                 int best = -1;
+                PickOrder bestOrder = default;
                 float bestDistance = 0f;
                 Vector3 bestAim = default;
                 for (int i = 0; i < candidates; i++)
                 {
                     targets.WithinAt(i, out TargetId id, out Vector3 aim, out float sqrDistance);
-                    if (sqrDistance < floorDistance || (sqrDistance == floorDistance && i <= floorIndex))
-                        continue;
-                    if (best >= 0 && sqrDistance >= bestDistance)
-                        continue;
                     if (sqrDistance < 1e-8f)
                         continue;
                     if (skipHit && id.Equals(hit.TargetId))
@@ -136,7 +136,12 @@ namespace Veerdonk.ProjectileSystem
                     if (skipShooter && id.Equals(shooter))
                         continue;
 
+                    var order = new PickOrder(targets.HitRank(instanceId, id), sqrDistance, i);
+                    if (!floor.Before(order) || (best >= 0 && !order.Before(bestOrder)))
+                        continue;
+
                     best = i;
+                    bestOrder = order;
                     bestDistance = sqrDistance;
                     bestAim = aim;
                 }
@@ -146,12 +151,36 @@ namespace Veerdonk.ProjectileSystem
 
                 if (sight.InSight(instanceId, from, bestAim))
                 {
-                    direction = (bestAim - hit.Point) / Mathf.Sqrt(bestDistance);
+                    float distance = Mathf.Sqrt(bestDistance);
+                    direction = (bestAim - hit.Point) / distance;
+                    sight.PassOverGround(instanceId, hit.Point, distance);
                     return true;
                 }
 
-                floorDistance = bestDistance;
-                floorIndex = best;
+                floor = bestOrder;
+            }
+        }
+
+        readonly struct PickOrder
+        {
+            readonly int rank;
+            readonly float sqrDistance;
+            readonly int index;
+
+            public PickOrder(int rank, float sqrDistance, int index)
+            {
+                this.rank = rank;
+                this.sqrDistance = sqrDistance;
+                this.index = index;
+            }
+
+            public bool Before(in PickOrder other)
+            {
+                if (rank != other.rank)
+                    return rank < other.rank;
+                if (sqrDistance != other.sqrDistance)
+                    return sqrDistance < other.sqrDistance;
+                return index < other.index;
             }
         }
     }

@@ -748,6 +748,7 @@ namespace Veerdonk.ProjectileSystem
             bool pierced = false;
             bool bounced = false;
             IModifier[] onHit = recipe.OnHit;
+            RememberHit(hit);
             if (onHit != null)
             {
                 for (int i = 0; i < onHit.Length; i++)
@@ -934,6 +935,7 @@ namespace Veerdonk.ProjectileSystem
             HitInfo ending = hit;
             if (runOnHit)
             {
+                RememberHit(hit);
                 RunStage(recipe.OnHit, RecipeStage.OnHit, entity, hasHit: true, hit, dt: 0f);
                 Projectile afterHit = em.GetComponentData<Projectile>(entity);
                 Homing.ReleaseLockOnTargetHit(ref afterHit, hit);
@@ -996,6 +998,13 @@ namespace Veerdonk.ProjectileSystem
                 em.GetComponentData<Projectile>(entity),
                 runOnHit ? ExpireReason.Hit : reason);
             return false;
+        }
+
+        // Kept for every shot, not only one with a Bounce: a child with one starts from what its parent hit (ADR-073).
+        void RememberHit(in HitInfo hit)
+        {
+            if (hit.Kind == HitKind.Target)
+                Bridge.ModifierContext?.HitTargets?.RememberHit(hit.InstanceId, hit.TargetId);
         }
 
         enum InnerPass

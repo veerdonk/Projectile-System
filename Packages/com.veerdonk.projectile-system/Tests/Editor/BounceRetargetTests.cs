@@ -148,7 +148,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         }
 
         [Test]
-        public void TargetHitEarlier_CanBePickedAgain()
+        public void TargetHitEarlier_IsPickedAgain_WithNoOtherInRange()
         {
             Recipe recipe = StraightRecipe(new Bounce(2, 10f));
             (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(recipe);
@@ -538,6 +538,473 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
 
                 Assert.AreEqual(1, seen.Count);
                 AssertVector(Vector3.Reflect(Vector3.forward * Speed, seen[0].Normal), VelocityOf(world, id), 1e-2f);
+            }
+        }
+
+        static readonly TargetId A = new TargetId(1);
+        static readonly TargetId B = new TargetId(2);
+        static readonly TargetId C = new TargetId(3);
+
+        /// <summary>A and B stand close together ahead of the shot, C farther off; all within the retarget radius.</summary>
+        static void SetTriangle(ProjectileWorld world, float y = 0f)
+        {
+            world.SetHitTarget(A, new Vector3(0f, y, 4f), 0.5f);
+            world.SetHitTarget(B, new Vector3(3f, y, 4f), 0.5f);
+            world.SetHitTarget(C, new Vector3(1f, y, 12f), 0.5f);
+        }
+
+        static List<TargetId> TargetsHit(Recipe recipe, int ticks, System.Action<ProjectileWorld> targets)
+        {
+            (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(recipe);
+            using (world)
+            {
+                var order = new List<TargetId>();
+                world.Hit += info => order.Add(info.TargetId);
+                targets(world);
+                Fire(world, recipe);
+                for (int i = 0; i < ticks; i++)
+                    world.Tick(0.02f);
+                return order;
+            }
+        }
+
+        [Test]
+        public void TwoBounces_VisitTheThirdTarget_InsteadOfReturningToTheNearerFirst()
+        {
+            foreach (Delivery delivery in new[] { Delivery.Straight, Delivery.Arc, Delivery.Hitscan })
+            {
+                Recipe recipe = StraightRecipe(new Bounce(2, 30f));
+                recipe.Delivery = delivery;
+
+                List<TargetId> order = TargetsHit(recipe, 120, world => SetTriangle(world));
+
+                CollectionAssert.AreEqual(new[] { A, B, C }, order, delivery.ToString());
+            }
+        }
+
+        [Test]
+        public void WhenEveryTargetWasHit_TheOneHitTheLongestAgoIsNext()
+        {
+            Recipe recipe = StraightRecipe(new Bounce(5, 30f));
+
+            List<TargetId> order = TargetsHit(recipe, 240, world => SetTriangle(world));
+
+            CollectionAssert.AreEqual(new[] { A, B, C, A, B, C }, order);
+        }
+
+        [Test]
+        public void AnUnhitTargetOutOfRangeOrSight_DoesNotHoldBackOneHitBefore()
+        {
+            foreach (bool blocked in new[] { false, true })
+            {
+                Recipe recipe = StraightRecipe(new Bounce(2, 10f));
+                (ProjectileWorld world, ScriptedHitQuery hits) = SimulationTestHelper.CreateWorld(recipe);
+                using (world)
+                {
+                    var order = new List<TargetId>();
+                    world.Hit += info => order.Add(info.TargetId);
+                    world.SetHitTarget(A, new Vector3(0f, 0f, 4f), 0.5f);
+                    world.SetHitTarget(B, new Vector3(3f, 0f, 4f), 0.5f);
+                    world.SetHitTarget(C, new Vector3(3f, 0f, blocked ? 12f : 20f), 0.5f);
+                    if (blocked)
+                        hits.AddSightBlocker(new Vector3(3f, 0f, 9f), 2f);
+                    Fire(world, recipe);
+                    for (int i = 0; i < 60; i++)
+                        world.Tick(0.02f);
+
+                    CollectionAssert.AreEqual(new[] { A, B, A }, order, $"blocked {blocked}");
+                }
+            }
+        }
+
+        sealed class BounceSwitch : IModifierProcGate
+        {
+            public bool Bounces;
+
+            public int Procs(in ModifierProc proc) => proc.Modifier is Bounce && !Bounces ? 0 : 1;
+        }
+
+        [Test]
+        public void APiercedTarget_CountsAsHit_AreaDamageDoesNot()
+        {
+            foreach (bool pierce in new[] { true, false })
+            {
+                Recipe recipe = pierce
+                    ? StraightRecipe(new Pierce(1), new Bounce(1, 30f))
+                    : StraightRecipe(new Bounce(1, 30f));
+                if (!pierce)
+                {
+                    recipe.OnTick = new IModifier[] { new AreaEffect() };
+                    recipe.EffectRadius = 2f;
+                }
+
+                (ProjectileWorld world, ScriptedHitQuery hits) = SimulationTestHelper.CreateWorld(recipe);
+                using (world)
+                {
+                    var gate = new BounceSwitch();
+                    world.ProcGate = gate;
+                    int hitsOnA = 0;
+                    world.Hit += info => hitsOnA += info.TargetId == A ? 1 : 0;
+                    var nearer = new Vector3(pierce ? 0f : 1.5f, 0f, 2f);
+                    var farther = new Vector3(6f, 0f, -6f);
+                    world.SetHitTarget(A, nearer, 0.5f);
+                    world.SetHitTarget(B, farther, 0.5f);
+                    ProjectileId id = Fire(world, recipe);
+                    for (int i = 0; i < 10; i++)
+                        world.Tick(0.02f);
+                    Assert.Greater(hitsOnA, 0);
+
+                    gate.Bounces = true;
+                    var wall = new Vector3(0f, 0f, 5f);
+                    hits.Queue(HitKind.World, wall, Vector3.back);
+                    world.Tick(0.02f);
+
+                    Vector3 picked = pierce ? farther : nearer;
+                    AssertVector((picked - wall).normalized * Speed, VelocityOf(world, id));
+                }
+            }
+        }
+
+        [Test]
+        public void ASpawnedChild_StartsWithWhatItsParentHit_AndKeepsItsOwnOrder()
+        {
+            var catalog = new HitTargetCatalog();
+            var parent = new ProjectileId(1);
+            var child = new ProjectileId(2);
+            catalog.RememberHit(parent, A);
+            catalog.CopyIgnore(parent, child);
+            catalog.RememberHit(child, B);
+
+            Assert.AreEqual(0, catalog.HitRank(child, A));
+            Assert.AreEqual(1, catalog.HitRank(child, B));
+            Assert.AreEqual(-1, catalog.HitRank(parent, B));
+
+            catalog.Release(parent);
+            Assert.AreEqual(-1, catalog.HitRank(parent, A));
+            Assert.AreEqual(0, catalog.HitRank(child, A));
+            catalog.ClearIgnore(child);
+            Assert.AreEqual(-1, catalog.HitRank(child, A));
+        }
+
+        [Test]
+        public void AMultiplyChild_BouncesPastTheTargetItsParentHit()
+        {
+            Recipe child = StraightRecipe(new Bounce(1, 30f));
+            child.Id = "retarget-child";
+            Recipe parent = StraightRecipe(new Multiply(1, child));
+            (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(parent);
+            using (world)
+            {
+                var order = new List<TargetId>();
+                world.Hit += info => order.Add(info.TargetId);
+                // The child leaves A along the hit normal, back toward B.
+                world.SetHitTarget(A, new Vector3(0f, 0f, 4f), 0.5f);
+                world.SetHitTarget(B, new Vector3(0f, 0f, -5f), 0.5f);
+                world.SetHitTarget(C, new Vector3(8f, 0f, -10f), 0.5f);
+                Fire(world, parent);
+                for (int i = 0; i < 80; i++)
+                    world.Tick(0.02f);
+
+                CollectionAssert.AreEqual(new[] { A, B, C }, order);
+            }
+        }
+
+        [Test]
+        public void ANewShot_DoesNotKnowWhatTheLastOneHit()
+        {
+            Recipe recipe = StraightRecipe(new Bounce(1, 30f));
+            (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(recipe, prewarm: 1);
+            using (world)
+            {
+                var order = new List<TargetId>();
+                world.Hit += info => order.Add(info.TargetId);
+                SetTriangle(world);
+                for (int shot = 0; shot < 2; shot++)
+                {
+                    Fire(world, recipe);
+                    for (int i = 0; i < 60; i++)
+                        world.Tick(0.02f);
+                    Assert.AreEqual(0, world.ActiveCount);
+                }
+
+                CollectionAssert.AreEqual(new[] { A, B, A, B }, order);
+            }
+        }
+
+        [Test]
+        public void EachBeamPulse_StartsAfresh_AndTheAimPreviewDrawsThePulsesPath()
+        {
+            using (var scene = new PhysicsTestScene())
+            {
+                const float y = 200f;
+                Recipe recipe = StraightRecipe(new Bounce(2, 30f));
+                recipe.Delivery = Delivery.Beam;
+                recipe.BeamPulseSeconds = 0.1f;
+                var pool = scene.Track(new GameObject("beam-order-pool"));
+                ProjectileWorld world = scene.Track(new ProjectileWorld(pool.transform));
+                var order = new List<TargetId>();
+                world.Hit += info => order.Add(info.TargetId);
+                SetTriangle(world, y);
+                var origin = new Vector3(0f, y, 0f);
+                ProjectileId id = Fire(world, recipe, origin);
+                CollectionAssert.AreEqual(new[] { A, B, C }, order);
+                List<Vector3> pulse = BeamEnds(pool);
+
+                world.AimBeam(id, origin, Vector3.forward);
+
+                Assert.AreEqual(3, order.Count);
+                List<Vector3> preview = BeamEnds(pool);
+                Assert.AreEqual(pulse.Count, preview.Count);
+                for (int i = 0; i < pulse.Count; i++)
+                    AssertVector(pulse[i], preview[i]);
+
+                world.Tick(0.1f);
+
+                CollectionAssert.AreEqual(new[] { A, B, C, A, B, C }, order);
+            }
+        }
+
+        static List<Vector3> BeamEnds(GameObject pool)
+        {
+            var ends = new List<Vector3>();
+            foreach (Transform segment in pool.GetComponentsInChildren<Transform>(true))
+            {
+                if (segment.name == "BeamSegment" && segment.gameObject.activeInHierarchy)
+                    ends.Add(segment.position + segment.TransformVector(Vector3.up));
+            }
+
+            Assert.IsNotEmpty(ends);
+            return ends;
+        }
+
+        // The game's floor: 5 m tiles whose tops lie 0.095 above a ground plane that runs on under and past them.
+        static void TiledFloor(PhysicsTestScene scene, float y, float tilesFromX = -10f)
+        {
+            GameObject plane = scene.Track(GameObject.CreatePrimitive(PrimitiveType.Plane));
+            plane.name = "Ground";
+            plane.transform.position = new Vector3(0f, y, 0f);
+            plane.transform.localScale = Vector3.one * 10f;
+            for (float x = tilesFromX; x < 20f; x += 5f)
+            {
+                for (float z = -10f; z < 20f; z += 5f)
+                {
+                    GameObject tile = scene.Cube(new Vector3(x + 2.5f, y + 0.0459f, z + 2.5f), name: "Tile");
+                    tile.transform.localScale = new Vector3(5f, 0.0979f, 5f);
+                }
+            }
+        }
+
+        static List<HitInfo> ShootTheFloor(
+            ProjectileWorld world,
+            Delivery delivery,
+            Vector3 land,
+            float radius = 0.25f,
+            float retargetRadius = 30f)
+        {
+            Recipe recipe = SimulationTestHelper.CreateRecipe(
+                "floor",
+                speed: Speed,
+                lifetime: 5f,
+                radius: radius,
+                onHit: new IModifier[] { new Bounce(1, retargetRadius) });
+            recipe.Delivery = delivery;
+            recipe.MaxRange = 60f;
+            recipe.BeamPulseSeconds = 1f;
+            var seen = new List<HitInfo>();
+            world.Hit += info => seen.Add(info);
+            Vector3 direction = new Vector3(0f, -0.5f, 1f).normalized;
+            world.Spawn(new SpawnRequest { Recipe = recipe, Position = land - direction * 4f, Direction = direction });
+            for (int i = 0; i < 180 && seen.Count < 2; i++)
+                world.Tick(1f / 60f);
+            return seen;
+        }
+
+        // The slime's capsule: it reaches a little under the ground and its aim point is low.
+        static void SetEnemy(ProjectileWorld world, Vector3 ground, float aim)
+        {
+            world.SetHitTarget(A, ground + Vector3.down * 0.2f, 0.5f, 1.6f, aim + 0.2f);
+        }
+
+        [Test]
+        public void PhysX_FloorHit_ReachesAnEnemyOnTheSameFloor_AcrossTilesOverAPlane()
+        {
+            const float y = 400f;
+            foreach (Delivery delivery in new[] { Delivery.Straight, Delivery.Arc, Delivery.Hitscan, Delivery.Beam })
+            {
+                foreach (float aim in new[] { 0.3f, 1f })
+                {
+                    foreach (float distance in new[] { 3f, 14f })
+                    {
+                        using (var scene = new PhysicsTestScene())
+                        {
+                            TiledFloor(scene, y);
+                            PhysicsTestScene.Settle();
+                            ProjectileWorld world = scene.World();
+                            SetEnemy(world, new Vector3(0.5f + distance, y + 0.095f, 1f), aim);
+
+                            List<HitInfo> seen = ShootTheFloor(world, delivery, new Vector3(0.5f, y + 0.095f, 1f));
+
+                            string label = $"{delivery} aim {aim} distance {distance}";
+                            Assert.AreEqual(HitKind.World, seen[0].Kind, label);
+                            Assert.AreEqual(HitOutcome.Bounced, seen[0].Outcome, label);
+                            Assert.AreEqual(2, seen.Count, label);
+                            Assert.AreEqual(HitKind.Target, seen[1].Kind, label);
+                        }
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void PhysX_TargetHitLowOverTheFloor_ReachesTheNextTarget()
+        {
+            const float y = 400f;
+            using (var scene = new PhysicsTestScene())
+            {
+                TiledFloor(scene, y);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                world.SetHitTarget(A, new Vector3(0.5f, y + 0.1f, 1f), 0.5f);
+                world.SetHitTarget(B, new Vector3(9f, y - 0.1f, 1f), 0.5f, 1.6f, 0.6f);
+                Recipe recipe = StraightRecipe(new Bounce(1, 30f));
+                var seen = new List<HitInfo>();
+                world.Hit += info => seen.Add(info);
+                Vector3 direction = new Vector3(0f, -0.2f, 1f).normalized;
+                world.Spawn(new SpawnRequest
+                {
+                    Recipe = recipe,
+                    Position = new Vector3(0.5f, y + 0.36f, 0.24f) - direction * 3f,
+                    Direction = direction
+                });
+                for (int i = 0; i < 120 && seen.Count < 2; i++)
+                    world.Tick(1f / 60f);
+
+                Assert.AreEqual(2, seen.Count);
+                Assert.AreEqual(A, seen[0].TargetId);
+                Assert.Less(seen[0].Point.y, y + 0.095f + recipe.Radius);
+                Assert.AreEqual(B, seen[1].TargetId);
+            }
+        }
+
+        [Test]
+        public void PhysX_FloorHitBesideRaisedTiles_ClimbsOverTheirEdge()
+        {
+            const float y = 400f;
+            using (var scene = new PhysicsTestScene())
+            {
+                TiledFloor(scene, y, tilesFromX: 5f);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                SetEnemy(world, new Vector3(12f, y + 0.095f, 1f), 1f);
+
+                List<HitInfo> seen = ShootTheFloor(world, Delivery.Straight, new Vector3(3f, y, 1f));
+
+                Assert.AreEqual(2, seen.Count);
+                Assert.AreEqual(HitKind.Target, seen[1].Kind);
+            }
+        }
+
+        [Test]
+        public void PhysX_FloorHit_StillStopsAtAWallItsBodyTouches()
+        {
+            const float y = 400f;
+            foreach (Delivery delivery in new[] { Delivery.Straight, Delivery.Hitscan })
+            {
+                using (var scene = new PhysicsTestScene())
+                {
+                    TiledFloor(scene, y);
+                    GameObject wall = scene.Cube(new Vector3(5f, y + 1.5f, 1.9f), name: "Wall");
+                    wall.transform.localScale = new Vector3(1f, 3f, 2f);
+                    PhysicsTestScene.Settle();
+                    ProjectileWorld world = scene.World();
+                    SetEnemy(world, new Vector3(10f, y + 0.095f, 1f), 1f);
+
+                    List<HitInfo> seen = ShootTheFloor(world, delivery, new Vector3(0.5f, y + 0.095f, 1f));
+
+                    Assert.AreEqual(2, seen.Count);
+                    Assert.AreEqual(HitKind.World, seen[1].Kind);
+                    Assert.AreEqual(4.5f, seen[1].Point.x, 0.3f);
+                }
+            }
+        }
+
+        [Test]
+        public void PhysX_FloorHit_StopsAtAWallRaisedInItsWayAfterTheBounce()
+        {
+            const float y = 400f;
+            using (var scene = new PhysicsTestScene())
+            {
+                TiledFloor(scene, y);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                SetEnemy(world, new Vector3(12f, y + 0.095f, 1f), 1f);
+                bool raised = false;
+                world.Hit += _ =>
+                {
+                    if (raised)
+                        return;
+                    raised = true;
+                    GameObject low = scene.Cube(new Vector3(6f, y + 0.4f, 1f), name: "LowWall");
+                    low.transform.localScale = new Vector3(0.5f, 0.8f, 6f);
+                    PhysicsTestScene.Settle();
+                };
+
+                List<HitInfo> seen = ShootTheFloor(world, Delivery.Straight, new Vector3(0.5f, y + 0.095f, 1f));
+
+                Assert.AreEqual(2, seen.Count);
+                Assert.AreEqual(HitKind.World, seen[1].Kind);
+                Assert.AreEqual(5.75f, seen[1].Point.x, 0.3f);
+            }
+        }
+
+        [Test]
+        public void PhysX_FloorPass_EndsWhereTheTargetWas()
+        {
+            const float y = 400f;
+            using (var scene = new PhysicsTestScene())
+            {
+                TiledFloor(scene, y);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                SetEnemy(world, new Vector3(8f, y + 0.095f, 1f), 0.1f);
+                world.Hit += _ => world.RemoveHitTarget(A);
+
+                List<HitInfo> seen = ShootTheFloor(world, Delivery.Straight, new Vector3(0.5f, y + 0.095f, 1f));
+
+                Assert.AreEqual(2, seen.Count);
+                Assert.AreEqual(HitKind.World, seen[1].Kind);
+                Assert.Greater(seen[1].Point.x, 7f);
+            }
+        }
+
+        [Test]
+        public void PhysX_RetargetedFloorHit_DoesNotAllocate()
+        {
+            const float y = 400f;
+            using (var scene = new PhysicsTestScene())
+            {
+                TiledFloor(scene, y);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                world.ProcGate = new FixedGate();
+                SetEnemy(world, new Vector3(4f, y + 0.095f, 1f), 1f);
+                world.SetHitTarget(B, new Vector3(-4f, y + 0.6f, 1f), 0.5f);
+                Recipe recipe = StraightRecipe(new Bounce(1, 30f));
+                recipe.LifetimeSeconds = 60f;
+                int hits = 0;
+                world.Hit += _ => hits++;
+                Vector3 land = new Vector3(0.5f, y + 0.095f, 1f);
+                world.Spawn(new SpawnRequest { Recipe = recipe, Position = land + Vector3.up * 2f, Direction = Vector3.down });
+                for (int i = 0; i < 120; i++)
+                    world.Tick(1f / 60f);
+
+                int before = hits;
+                Assert.That(() =>
+                {
+                    for (int i = 0; i < 120; i++)
+                        world.Tick(1f / 60f);
+                }, Is.Not.AllocatingGCMemory());
+                Assert.Greater(hits, before + 2);
             }
         }
 

@@ -5,6 +5,20 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.30] - 2026-12-22
+
+### Changed
+
+- **Behavior change:** a `Bounce` with a `RetargetRadius` turns toward a target the shot has not hit yet, nearest first, and only then toward the ones it hit, the longest ago first (ADR-073, game card veerdonk/UntitledTowerGame#1660). Before, it took the nearest one but the target just hit, so two bounces went back and forth between two targets with a third in range. Range, sight, the target just hit, and the shooter work as before, and with no candidate the shot still reflects. A Direct hit counts as hit by the shot, a pierced one included; area damage does not. A spawned child (`Multiply`, `Multicast`, `RequestSpawn`) starts with what its parent had hit and keeps its own order from there. Each Beam pulse starts afresh, and the `AimBeam` redraw draws the pulse's path.
+
+### Fixed
+
+- A shot that a `Bounce` turned toward a target ended at once when the ground was made of more than one collider, for example floor tiles over a ground plane: its body leaves the hit point half in the ground, and only the collider it had hit was skipped. On its way to the target's aim point a turned shot now passes over world colliders that lie under its body while its centre's line clears them (ADR-073). A wall, a ceiling, and ground that rises into the centre's line still stop it, as does a collider with an `IProjectileProtection` level.
+
+### Tests
+
+- `BounceRetargetTests`: a third target before the first again on Straight, Arc, and Hitscan, the longest ago hit next once all were hit, an unhit target out of range or sight, a pierced target counting and area damage not, a `Multiply` child, a new shot, each Beam pulse with its `AimBeam` redraw, and on PhysX tiles over a plane: a floor hit reaching a low and a high aim point on all four deliveries, a target hit low over the floor, a raised tile edge, a wall the body touches, a wall raised after the bounce, the pass ending where the target was, and no allocation.
+
 ## [0.2.29] - 2026-12-22
 
 ### Added
