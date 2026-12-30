@@ -117,7 +117,7 @@ namespace Veerdonk.ProjectileSystem
                 out publishedClose);
 
             if (TryPickOverlap(instanceId, origin, incoming, radius, overlapCount, ignore, ignoreSet, passGround, distance, out hit, out Collider hitCollider, out float overlapClose)
-                && (!published || publishedTravel > 1e-4f || overlapClose <= publishedClose))
+                && (!published || TouchedColliderWins(overlapClose, publishedTravel, publishedClose)))
             {
                 ignoreColliderByInstance[instanceId] = hitCollider;
                 RememberPierceContact(instanceId, hitCollider, hit.Point, incoming);
@@ -129,8 +129,8 @@ namespace Veerdonk.ProjectileSystem
 
             int castCount = SphereCast(origin, radius, incoming, distance);
 
-            if (TryPickCast(instanceId, origin, incoming, radius, castCount, ignore, ignoreSet, passGround, distance, out hit, out hitCollider, out float castTravel)
-                && (!published || castTravel <= publishedTravel))
+            if (TryPickCast(instanceId, origin, incoming, radius, castCount, overlapCount, ignore, ignoreSet, passGround, distance, out hit, out hitCollider, out float castTravel, out float castClose)
+                && (!published || (castTravel > 0f ? castTravel <= publishedTravel : TouchedColliderWins(castClose, publishedTravel, publishedClose))))
             {
                 ignoreColliderByInstance[instanceId] = hitCollider;
                 RememberPierceContact(instanceId, hitCollider, hit.Point, incoming);
@@ -481,6 +481,13 @@ namespace Veerdonk.ProjectileSystem
             return true;
         }
 
+        // For a collider the body touches at the start of the leg. A volume at travel 0 is touched too, and both closenesses are
+        // then squared distances from the centre to the surface; one ahead is farther than anything touched.
+        static bool TouchedColliderWins(float closeness, float publishedTravel, float publishedClose)
+        {
+            return publishedTravel > 0f || closeness <= publishedClose;
+        }
+
         bool TryPickOverlap(
             ProjectileId instanceId,
             Vector3 origin,
@@ -506,28 +513,7 @@ namespace Veerdonk.ProjectileSystem
                 if (collider == null || !collider.enabled || collider == ignore || InSet(ignoreSet, collider) || IsPresentation(collider))
                     continue;
 
-                Vector3 point;
-                Vector3 reported;
-                float distSq;
-                if (SupportsClosestPoint(collider))
-                {
-                    point = collider.ClosestPoint(origin);
-                    reported = origin - point;
-                    distSq = (point - origin).sqrMagnitude;
-                }
-                else if (TryBackedUpRay(collider, origin, incoming, radius, out RaycastHit surface))
-                {
-                    point = surface.point;
-                    reported = surface.normal;
-                    distSq = (point - origin).sqrMagnitude;
-                }
-                else
-                {
-                    point = origin;
-                    reported = Vector3.zero;
-                    distSq = radius * radius;
-                }
-
+                TouchedSurface(collider, origin, incoming, radius, out Vector3 point, out Vector3 reported, out float distSq, out bool ground);
                 if (distSq >= closeness)
                     continue;
                 if (passGround >= 0f && PassesOver(collider, origin, incoming, radius, Mathf.Min(passGround, distance + radius)))
@@ -536,6 +522,8 @@ namespace Veerdonk.ProjectileSystem
                 closeness = distSq;
                 hit = BuildHit(instanceId, collider, origin, incoming, radius, point, reported);
                 hit.ContactNormal = reported.normalized;
+                if (ground)
+                    hit.Normal = reported;
                 hitCollider = collider;
                 found = true;
             }
@@ -543,23 +531,74 @@ namespace Veerdonk.ProjectileSystem
             return found;
         }
 
+        // ground: the point is on a floor under the body, whose normal faces the body also when the floor falls away ahead.
+        static void TouchedSurface(
+            Collider collider,
+            Vector3 origin,
+            Vector3 incoming,
+            float radius,
+            out Vector3 point,
+            out Vector3 reported,
+            out float distSq,
+            out bool ground)
+        {
+            ground = false;
+            if (SupportsClosestPoint(collider))
+            {
+                point = collider.ClosestPoint(origin);
+                reported = origin - point;
+                distSq = (point - origin).sqrMagnitude;
+            }
+            else if (TryBackedUpRay(collider, origin, incoming, radius, out RaycastHit surface))
+            {
+                point = surface.point;
+                reported = surface.normal;
+                distSq = FaceDistanceSq(origin, surface);
+            }
+            else if (IsPlainWorld(collider) && collider.Raycast(new Ray(origin, Vector3.down), out surface, radius + Skin))
+            {
+                point = surface.point;
+                reported = surface.normal;
+                distSq = FaceDistanceSq(origin, surface);
+                ground = true;
+            }
+            else
+            {
+                point = origin;
+                reported = Vector3.zero;
+                distSq = radius * radius;
+            }
+        }
+
+        // A ray meets a face at a slant, so its length is longer than the way to the face.
+        static float FaceDistanceSq(Vector3 origin, in RaycastHit face)
+        {
+            float distance = Vector3.Dot(origin - face.point, face.normal);
+            return distance * distance;
+        }
+
+        // A cast reports a collider the body already touches at distance 0 with the point (0, 0, 0). TryPickOverlap has judged
+        // those; one that rounding kept out of the overlap is placed the same way here.
         bool TryPickCast(
             ProjectileId instanceId,
             Vector3 origin,
             Vector3 incoming,
             float radius,
             int count,
+            int overlapCount,
             Collider ignore,
             List<Collider> ignoreSet,
             float passGround,
             float distance,
             out HitInfo hit,
             out Collider hitCollider,
-            out float travel)
+            out float travel,
+            out float closeness)
         {
             hit = default;
             hitCollider = null;
             travel = float.PositiveInfinity;
+            closeness = float.PositiveInfinity;
             bool found = false;
 
             for (int i = 0; i < count; i++)
@@ -569,18 +608,26 @@ namespace Veerdonk.ProjectileSystem
                 if (collider == null || !collider.enabled || collider == ignore || InSet(ignoreSet, collider) || IsPresentation(collider))
                     continue;
 
-                if (rayHit.distance >= travel)
+                bool touched = rayHit.distance <= 0f;
+                if (rayHit.distance >= travel || (touched && InOverlap(overlapCount, collider)))
                     continue;
                 if (rayHit.distance <= passGround
-                    && (rayHit.distance > 0f
+                    && (!touched
                         ? PassesOver(rayHit, origin, incoming, radius, Mathf.Min(passGround, distance + radius))
                         : PassesOver(collider, origin, incoming, radius, Mathf.Min(passGround, distance + radius))))
                     continue;
 
+                Vector3 point = rayHit.point;
+                Vector3 reported = rayHit.normal;
+                bool ground = false;
+                if (touched)
+                    TouchedSurface(collider, origin, incoming, radius, out point, out reported, out closeness, out ground);
+
                 travel = rayHit.distance;
-                hit = BuildHit(instanceId, collider, origin, incoming, radius, rayHit.point, rayHit.normal);
-                if (rayHit.distance > 0f)
-                    hit.ContactNormal = (origin + incoming * rayHit.distance - rayHit.point).normalized;
+                hit = BuildHit(instanceId, collider, origin, incoming, radius, point, reported);
+                hit.ContactNormal = (touched ? reported : origin + incoming * rayHit.distance - point).normalized;
+                if (ground)
+                    hit.Normal = reported;
                 hitCollider = collider;
                 found = true;
             }
@@ -646,6 +693,17 @@ namespace Veerdonk.ProjectileSystem
             }
 
             ignoreColliderByInstance.Remove(instanceId);
+        }
+
+        bool InOverlap(int count, Collider collider)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (overlapBuffer[i] == collider)
+                    return true;
+            }
+
+            return false;
         }
 
         bool CastIncludes(int count, Collider ignore)

@@ -101,7 +101,7 @@ Magnitude meaning is per modifier (count vs strength vs scale) as in [REQUIREMEN
 
 ## Hit pipeline
 
-Kinematic movement casts along the step (PhysX SphereCast / overlap **and** published hit volumes, ADR-030). Each contact produces:
+Kinematic movement casts along the step (PhysX SphereCast / overlap **and** published hit volumes, ADR-030). Of the contacts the body already touches when the step starts, the one whose surface is nearest its centre is the hit, a collider before a volume on a tie. Each contact produces:
 
 ```csharp
 enum HitKind { Target, World }

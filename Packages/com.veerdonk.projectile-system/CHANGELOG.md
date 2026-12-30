@@ -5,6 +5,18 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.31] - 2026-12-30
+
+### Fixed
+
+- A shot that at the start of a step touched both a collider and a published target, with the target's surface nearer to its centre, reported a `World` hit at (0, 0, 0), and its explosion, ground field, or `Multiply` children appeared there (veerdonk/Projectile-System#132, game card veerdonk/UntitledTowerGame#1821). It now hits the target at its surface, as ADR-030 says; a collider that is nearer or equally near still wins, at its own point. The same holds for Straight, Arc, Hitscan, and Beam. No hit carries Unity's zero point for a collider the shot already touched.
+- A shot flying level that touched a terrain or concave mesh floor hit it at the shot's own centre with a normal against its travel. It now hits the floor's point straight below, with the floor's normal, so a plain `Bounce` there goes on along the floor, as on a box, instead of straight back.
+- The distance to the face of a terrain or concave mesh, no longer the longer way along the shot's travel, decides between it and a target or another collider the shot touches. A steep side of such a collider that the shot's line misses still counts as a full radius away.
+
+### Tests
+
+- `HitArbitrationTests`: a shot touching a floor and a nearer volume, a nearer floor and a volume, and a floor alone, on every `Delivery` and away from the world origin; the same floors as a concave mesh, level, uphill, downhill, and under a descending shot; a volume less than 0.1 mm ahead of a touched floor; the explosion's centre; a pierced volume and then the floor at its own point; and a touch on a tilted box that only the cast sees.
+
 ## [0.2.30] - 2026-12-22
 
 ### Changed
