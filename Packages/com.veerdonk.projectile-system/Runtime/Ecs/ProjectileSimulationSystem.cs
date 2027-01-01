@@ -1660,6 +1660,7 @@ namespace Veerdonk.ProjectileSystem
                 AimDirection = ToVector3(projectile.BeamDirection),
                 Speed = projectile.Speed,
                 Gravity = projectile.Gravity,
+                Delivery = projectile.Delivery,
                 RemainingLifetime = projectile.RemainingLifetime,
                 RemainingPierce = projectile.RemainingPierce,
                 RemainingBounce = projectile.RemainingBounce,

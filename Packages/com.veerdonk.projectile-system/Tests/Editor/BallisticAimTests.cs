@@ -133,6 +133,76 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 out _));
         }
 
+        [Test]
+        public void TrySolveNearest_GivesTheArcNearerToTravel_AndBothMeetTheTarget()
+        {
+            Vector3 delta = DummyTargetPosition - SpawnPosition;
+            Assert.IsTrue(BallisticAim.TrySolve(SpawnPosition, DummyTargetPosition, AimedSpeed, AimedGravity, out Vector3 flatter));
+            Assert.IsTrue(BallisticAim.TrySolveNearest(delta, AimedSpeed, AimedGravity, Vector3.forward, SimDt, 5f, out Vector3 flat));
+            Assert.IsTrue(BallisticAim.TrySolveNearest(delta, AimedSpeed, AimedGravity, Vector3.up, SimDt, 5f, out Vector3 steep));
+
+            Assert.AreEqual(flatter, flat);
+            Assert.Greater(steep.y, flat.y + 0.1f);
+            AssertPathMeetsTarget(steep, AimedSpeed, AimedGravity, DummyTargetPosition);
+        }
+
+        [Test]
+        public void TrySolveNearest_TooFarOrWithoutGravity_ReturnsFalse()
+        {
+            Vector3 delta = DummyTargetPosition - SpawnPosition;
+            Assert.IsFalse(BallisticAim.TrySolveNearest(delta * 10f, AimedSpeed, AimedGravity, Vector3.forward, SimDt, 5f, out _));
+            Assert.IsFalse(BallisticAim.TrySolveNearest(delta, AimedSpeed, 0f, Vector3.forward, SimDt, 5f, out _));
+        }
+
+        [Test]
+        public void TrySolveNearest_ArcLongerThanTheLifetimeLeft_GivesTheFlatOne()
+        {
+            Vector3 delta = DummyTargetPosition - SpawnPosition;
+            Assert.IsTrue(BallisticAim.TrySolve(SpawnPosition, DummyTargetPosition, AimedSpeed, AimedGravity, out Vector3 flatter));
+            Assert.IsTrue(BallisticAim.TrySolveNearest(delta, AimedSpeed, AimedGravity, Vector3.up, SimDt, 0.5f, out Vector3 direction));
+
+            Assert.AreEqual(flatter, direction);
+        }
+
+        [Test]
+        public void TrySolveNearest_JustOutOfReach_GivesTheLongestArc_AndFartherNothing()
+        {
+            const float speed = 15f;
+            const float gravity = 9.81f;
+            const float reach = speed * speed / gravity;
+            Assert.IsFalse(BallisticAim.TrySolve(Vector3.zero, Vector3.forward * (reach + 0.1f), speed, gravity, out _));
+
+            Assert.IsTrue(BallisticAim.TrySolveNearest(Vector3.forward * (reach + 0.1f), speed, gravity, Vector3.forward, 1f / 60f, 5f, out Vector3 direction));
+            Assert.AreEqual(45f, Vector3.Angle(Vector3.forward, direction), 1f);
+            Assert.IsFalse(BallisticAim.TrySolveNearest(Vector3.forward * (reach + 1f), speed, gravity, Vector3.forward, 1f / 60f, 5f, out _));
+        }
+
+        [Test]
+        public void TrySolveNearest_FallTooSmallToSolveFor_ReturnsFalse()
+        {
+            Assert.IsFalse(BallisticAim.TrySolveNearest(
+                Vector3.forward * 20f, 15f, 1e-9f, Vector3.up, SimDt, float.PositiveInfinity, out _));
+            Assert.IsFalse(BallisticAim.TrySolveNearest(
+                Vector3.forward * 0.01f, 15f, 9.81f, Vector3.up, SimDt, float.PositiveInfinity, out _));
+        }
+
+        [Test]
+        public void TrySolveNearest_AlmostNoGravityOrNoDistance_GivesAFiniteDirectionOrNone()
+        {
+            for (float gravity = 1f; gravity > 0f; gravity *= 0.5f)
+            {
+                foreach (float distance in new[] { 0.002f, 0.02f, 20f, 1e6f })
+                {
+                    foreach (float speed in new[] { 0.001f, 15f, 1e6f })
+                    {
+                        if (BallisticAim.TrySolveNearest(
+                                new Vector3(0f, distance * 0.3f, distance), speed, gravity, Vector3.up, 1f / 60f, float.PositiveInfinity, out Vector3 direction))
+                            Assert.IsTrue(Mathf.Abs(direction.magnitude - 1f) < 1e-3f, $"{gravity} m/s², {distance} m, {speed} m/s: {direction}");
+                    }
+                }
+            }
+        }
+
         static void AssertPathMeetsTarget(Vector3 direction, float speed, float gravity, Vector3 target)
         {
             Recipe recipe = SimulationTestHelper.CreateRecipe(
