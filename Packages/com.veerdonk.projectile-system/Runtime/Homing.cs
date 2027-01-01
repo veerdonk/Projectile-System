@@ -32,8 +32,8 @@ namespace Veerdonk.ProjectileSystem
     /// turn onto. A target in front of travel is always turned toward.
     /// On an Arc that gravity curves, the shot turns toward the direction whose fall passes through the steering position
     /// at its present speed and gravity, not straight at that position, so a shot aimed to fall on its target still does.
-    /// Of the two such directions it takes the one nearer to travel, so a lob stays a lob. A position out of reach at that
-    /// speed is turned straight at.
+    /// Of the two such directions it takes the one nearer to travel, so a lob stays a lob, and the flatter one when the
+    /// steeper arc would take longer than the lifetime left. A position out of reach at that speed is turned straight at.
     /// </summary>
     [Serializable]
     [ModifierStage(RecipeStage.OnTick)]
@@ -183,7 +183,14 @@ namespace Veerdonk.ProjectileSystem
                 maxRadians = 0f;
 
             if (!context.Falls
-                || !BallisticAim.TrySolveNearest(toTarget, speed, context.Gravity, currentDir, out Vector3 aim))
+                || !BallisticAim.TrySolveNearest(
+                    toTarget,
+                    speed,
+                    context.Gravity,
+                    currentDir,
+                    context.DeltaTime,
+                    context.RemainingLifetime,
+                    out Vector3 aim))
                 aim = toTarget.normalized;
 
             Vector3 newDir = Vector3.RotateTowards(currentDir, aim, maxRadians, 0f);

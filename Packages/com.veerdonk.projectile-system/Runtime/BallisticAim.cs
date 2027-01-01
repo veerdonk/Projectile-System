@@ -4,8 +4,9 @@ namespace Veerdonk.ProjectileSystem
 {
     /// <summary>
     /// Fire-time launch direction so a given speed and gravity pass through a point.
-    /// Uses world down (0,-1,0). Always the shorter-time (flatter) root: extra speed
+    /// Uses world down (0,-1,0). <see cref="TrySolve"/> always gives the shorter-time (flatter) root: extra speed
     /// flattens toward the line of sight; a level shot at minimum speed leaves at about 45°.
+    /// <see cref="Homing"/> steers a falling Arc with the same solve, but takes the root nearer to travel.
     /// Does not simulate. <see cref="Delivery.Arc"/> calls this from <see cref="IProjectileWorld.Spawn"/>
     /// when <see cref="SpawnRequest.HomingAcquirePointSet"/> is true. Games may still call it to pitch a barrel.
     /// Arc flight still uses the Burst integrate. Straight ignores gravity.
@@ -60,31 +61,42 @@ namespace Veerdonk.ProjectileSystem
 
         /// <summary>
         /// Of the two launch directions whose fall passes through the point at <paramref name="delta"/> from the shot,
-        /// the one nearer to <paramref name="travel"/> (unit), so a shot on the steeper one keeps it.
+        /// the one nearer to <paramref name="travel"/> (unit), so a shot on the steeper one keeps it. The steeper one only
+        /// when its flight fits in <paramref name="remainingLifetime"/>.
+        /// A point out of reach by no more than ticks of <paramref name="deltaTime"/> lose over the flight to it gives the
+        /// direction of the longest reach: a lob passes the edge of reach in mid-flight.
         /// </summary>
-        /// <returns><c>false</c> if the point is unreachable or the shot does not fall.</returns>
+        /// <returns>
+        /// <c>false</c> if the point is unreachable, the shot does not fall, or the fall is too small to solve for
+        /// (almost no gravity, or a point under a millisecond away).
+        /// </returns>
         internal static bool TrySolveNearest(
             Vector3 delta,
             float speed,
             float gravity,
             Vector3 travel,
+            float deltaTime,
+            float remainingLifetime,
             out Vector3 direction)
         {
             direction = default;
             if (speed <= Epsilon || gravity <= 0f || delta.sqrMagnitude <= Epsilon)
                 return false;
 
-            if (!TrySolveTimes(delta, speed, gravity, out double flatTime, out double steepTime))
+            if (!TrySolveTimes(delta, speed, gravity, deltaTime, out double flatTime, out double steepTime)
+                || flatTime <= 0.0
+                || !TryLaunch(delta, speed, gravity, flatTime, out Vector3 flat)
+                || !IsUnit(flat))
                 return false;
 
-            bool flat = TryLaunch(delta, speed, gravity, flatTime, out Vector3 flatDirection);
-            bool steep = TryLaunch(delta, speed, gravity, steepTime, out Vector3 steepDirection);
-            if (steep && (!flat || Vector3.Dot(steepDirection, travel) > Vector3.Dot(flatDirection, travel)))
-                direction = steepDirection;
-            else
-                direction = flatDirection;
+            direction = flat;
+            if (steepTime <= remainingLifetime
+                && TryLaunch(delta, speed, gravity, steepTime, out Vector3 steep)
+                && IsUnit(steep)
+                && Vector3.Dot(steep, travel) > Vector3.Dot(flat, travel))
+                direction = steep;
 
-            return flat || steep;
+            return true;
         }
 
         static bool TrySolveArcs(
@@ -94,15 +106,20 @@ namespace Veerdonk.ProjectileSystem
             out Vector3 direction)
         {
             direction = default;
-            return TrySolveTimes(delta, speed, gravity, out double flatTime, out _)
-                && TryLaunch(delta, speed, gravity, flatTime, out direction);
+            return TrySolveTimes(delta, speed, gravity, 0f, out double flatTime, out double steepTime)
+                && TryLaunch(delta, speed, gravity, flatTime > 0.0 ? flatTime : steepTime, out direction);
         }
 
-        /// <summary>Flight times of the two arcs, the shorter (flatter) first. Equal when only one is usable.</summary>
+        /// <summary>
+        /// Flight times of the two arcs. <paramref name="flatTime"/> is 0 when it is too short to use. With a
+        /// <paramref name="deltaTime"/> above 0, a point that only the ticks' own error puts out of reach counts as on the
+        /// edge of reach, where the two times are equal.
+        /// </summary>
         static bool TrySolveTimes(
             Vector3 delta,
             float speed,
             float gravity,
+            float deltaTime,
             out double flatTime,
             out double steepTime)
         {
@@ -120,7 +137,7 @@ namespace Veerdonk.ProjectileSystem
             double disc = b * b - 4.0 * a * c;
             if (disc < 0.0)
             {
-                if (disc > -1e-8)
+                if (disc > -1e-8 || (deltaTime > 0f && b < 0.0 && IsLostByTicks(b, g * System.Math.Sqrt(c), g, deltaTime)))
                     disc = 0.0;
                 else
                     return false;
@@ -131,9 +148,25 @@ namespace Veerdonk.ProjectileSystem
             if (!TryPositiveTime((-b + sqrtDisc) * inv2A, out steepTime))
                 return false;
 
-            if (!TryPositiveTime((-b - sqrtDisc) * inv2A, out flatTime))
-                flatTime = steepTime;
+            TryPositiveTime((-b - sqrtDisc) * inv2A, out flatTime);
             return true;
+        }
+
+        /// <summary>
+        /// A point at distance d is in reach while v² - g·dy >= g·d. Each tick moves the shot g·dt²/2 below the parabola its
+        /// velocity describes, which takes up to g²·dt² off that margin, so up to g²·dt·t over a flight of t seconds;
+        /// t is the flight time at the edge of reach.
+        /// </summary>
+        static bool IsLostByTicks(double b, double gravityDistance, double g, double deltaTime)
+        {
+            double flightTime = System.Math.Sqrt(-2.0 * b) / g;
+            return gravityDistance + b <= g * g * deltaTime * flightTime;
+        }
+
+        static bool IsUnit(Vector3 direction)
+        {
+            float square = direction.sqrMagnitude;
+            return square > 0.99f && square < 1.01f;
         }
 
         static bool TryLaunch(

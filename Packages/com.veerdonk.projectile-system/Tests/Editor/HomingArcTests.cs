@@ -13,6 +13,9 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
         const float ShotRadius = 0.2f;
         const float TargetRadius = 1f;
         const float Dt = 1f / 60f;
+
+        // Vector3.RotateTowards leaves a direction alone within about 0.256 degrees, so a turn owed shows up late.
+        const float RotateTowardsDeadZone = 0.26f;
         static readonly Vector3 Muzzle = new Vector3(0f, 1.5f, 0f);
         static readonly TargetId Target = new TargetId(1);
 
@@ -70,6 +73,156 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             Assert.IsTrue(hit);
             Assert.Greater(Highest(unsteered), 8f);
             Assert.AreEqual(Highest(unsteered), Highest(steered), 0.25f);
+        }
+
+        [Test]
+        public void AimedArc_IsNeverTurnedMoreInATickThanGravityTurnsIt(
+            [Values(30f, 360f)] float turnRate,
+            [Values(false, true)] bool lob,
+            [Values(1f / 30f, 1f / 60f, 1f / 144f)] float dt)
+        {
+            int flown = 0;
+            for (float distance = 4f; distance < 30f; distance += 0.2f)
+            {
+                Vector3 target = Standing(distance);
+                if (!TryAim(target, lob, out Vector3 direction))
+                    continue;
+
+                flown++;
+                float gravityTurn = Mathf.Atan(G * dt / (direction.z * Speed)) * Mathf.Rad2Deg;
+                Assert.LessOrEqual(LargestHomingTurn(Arc(new Homing(turnRate)), target, direction, dt), gravityTurn + RotateTowardsDeadZone, $"{distance} m");
+            }
+
+            Assert.Greater(flown, 90);
+        }
+
+        [Test]
+        public void LobThatWouldOutliveTheShot_TakesTheFlatArc()
+        {
+            Vector3 target = Muzzle + Vector3.forward * 8f;
+            Vector3 travel = Quaternion.AngleAxis(-60f, Vector3.right) * Vector3.forward;
+            Recipe brief = Arc(new Homing(360f));
+            brief.LifetimeSeconds = 2f;
+
+            Assert.IsTrue(Hits(brief, target, travel, Dt), "2 s, flat arc");
+            List<Vector3> lob = Fly(Arc(new Homing(360f)), target, travel, out bool hit);
+            Assert.IsTrue(hit, "8 s, lob");
+            Assert.Greater(Highest(lob), 10f);
+        }
+
+        [TestCase(1e-3f)]
+        [TestCase(1e-7f)]
+        [TestCase(1e-12f)]
+        [TestCase(1e-19f)]
+        [TestCase(1e-30f)]
+        [TestCase(float.Epsilon)]
+        public void AlmostNoGravity_TurnsStraightAtItsTarget(float gravity)
+        {
+            Vector3 target = Muzzle + new Vector3(10f, 0f, 17f);
+            Vector3 travel = new Vector3(0f, 1f, 1f).normalized;
+            Vector3 expected = Vector3.RotateTowards(travel, (target - Muzzle).normalized, 360f * Dt * Mathf.Deg2Rad, 0f) * Speed;
+            AssertClose(expected, VelocityAfterOneTick(Shot(Delivery.Arc, gravity, new Homing(360f)), target, travel));
+        }
+
+        [Test]
+        public void TargetLessThanAMillisecondAhead_IsTurnedStraightAt()
+        {
+            Vector3 target = Muzzle + new Vector3(0.007f, 0f, 0.007f);
+            Vector3 expected = Vector3.RotateTowards(Vector3.forward, (target - Muzzle).normalized, 360f * Dt * Mathf.Deg2Rad, 0f) * Speed
+                + Vector3.down * (G * Dt);
+            AssertClose(expected, VelocityAfterOneTick(Arc(new Homing(360f)), target, Vector3.forward));
+        }
+
+        [TestCase(6f, 1f)]
+        [TestCase(20f, 1f)]
+        [TestCase(-6f, -1f)]
+        [TestCase(-20f, -1f)]
+        public void TargetStraightAboveOrBelow_IsTurnedStraightAt(float height, float side)
+        {
+            Vector3 expected = Vector3.RotateTowards(Vector3.forward, Vector3.up * side, 360f * Dt * Mathf.Deg2Rad, 0f) * Speed
+                + Vector3.down * (G * Dt);
+            AssertClose(expected, VelocityAfterOneTick(Arc(new Homing(360f)), Muzzle + Vector3.up * height, Vector3.forward));
+        }
+
+        [Test]
+        public void AfterAPierce_FallsOntoTheNextTarget()
+        {
+            Vector3 second = Standing(23f);
+            Assert.IsTrue(TryAim(second, lob: false, out Vector3 direction));
+            var next = new TargetId(2);
+            Recipe recipe = Arc(new Homing(30f));
+            recipe.OnHit = new IModifier[] { new Pierce(1) };
+            var hits = new List<TargetId>();
+            (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(recipe);
+            using (world)
+            {
+                world.Hit += info => hits.Add(info.TargetId);
+                world.SetHitTarget(Target, Muzzle + direction * 3f, 0.5f);
+                world.SetHitTarget(next, second, TargetRadius);
+                ProjectileId id = world.Spawn(new SpawnRequest { Recipe = recipe, Position = Muzzle, Direction = direction });
+                while (world.TryGetState(id, out Vector3 position, out _, out _) && position.y > ShotRadius)
+                    world.Tick(Dt);
+            }
+
+            CollectionAssert.AreEqual(new[] { Target, next }, hits);
+        }
+
+        [Test]
+        public void AfterABounce_FallsOntoItsTarget()
+        {
+            Vector3 target = Standing(24f);
+            Recipe recipe = Arc(new Homing(30f));
+            recipe.OnHit = new IModifier[] { new Bounce(1) };
+            var hits = new List<HitInfo>();
+            (ProjectileWorld world, ScriptedHitQuery query) = SimulationTestHelper.CreateWorld(recipe);
+            using (world)
+            {
+                world.Hit += info => hits.Add(info);
+                ProjectileId id = world.Spawn(new SpawnRequest
+                {
+                    Recipe = recipe,
+                    Position = Muzzle,
+                    Direction = new Vector3(0f, -1f, 1f).normalized
+                });
+                while (world.TryGetState(id, out Vector3 position, out Vector3 velocity, out _) && (position.y > ShotRadius || velocity.y > 0f))
+                {
+                    if (hits.Count == 0 && position.y < 0.5f)
+                    {
+                        query.Queue(HitKind.World, new Vector3(0f, 0f, position.z), Vector3.up);
+                        world.SetHitTarget(Target, target, TargetRadius);
+                    }
+
+                    world.Tick(Dt);
+                }
+            }
+
+            Assert.AreEqual(2, hits.Count);
+            Assert.AreEqual(HitKind.World, hits[0].Kind);
+            Assert.AreEqual(Target, hits[1].TargetId);
+        }
+
+        [Test]
+        public void MultiplyChildOnAnArc_FallsOntoItsTarget()
+        {
+            Vector3 target = Standing(23f);
+            Assert.IsTrue(TryAim(target, lob: false, out Vector3 direction));
+            Recipe child = Arc(new Homing(30f));
+            child.Id = "homing-arc-child";
+            Recipe parent = Arc();
+            parent.LifetimeSeconds = 0.1f;
+            parent.OnExpire = new IModifier[] { new Multiply(1, child) };
+            int hits = 0;
+            (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(parent);
+            using (world)
+            {
+                world.Hit += info => hits += info.TargetId.Equals(Target) ? 1 : 0;
+                world.SetHitTarget(Target, target, TargetRadius);
+                world.Spawn(new SpawnRequest { Recipe = parent, Position = Muzzle, Direction = direction });
+                while (world.TryGetActiveAt(0, out _, out Vector3 position, out _, out _) && position.y > ShotRadius)
+                    world.Tick(Dt);
+            }
+
+            Assert.AreEqual(1, hits);
         }
 
         [TestCase(-10f, 0f, 30f)]
@@ -243,6 +396,25 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             }
         }
 
+        static float LargestHomingTurn(Recipe recipe, Vector3 target, Vector3 direction, float dt)
+        {
+            float largest = 0f;
+            (ProjectileWorld world, _) = SimulationTestHelper.CreateWorld(recipe);
+            using (world)
+            {
+                world.SetHitTarget(Target, target, TargetRadius);
+                ProjectileId id = Spawn(world, recipe, target, direction);
+                while (world.TryGetState(id, out Vector3 position, out Vector3 before, out _) && position.y > ShotRadius)
+                {
+                    world.Tick(dt);
+                    if (world.TryGetState(id, out _, out Vector3 after, out _))
+                        largest = Mathf.Max(largest, Vector3.Angle(before, after + Vector3.up * (G * dt)));
+                }
+            }
+
+            return largest;
+        }
+
         static bool Hits(Recipe recipe, Vector3 target, Vector3 direction, float dt)
         {
             Fly(recipe, target, direction, out bool hit, dt);
@@ -298,7 +470,7 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
 
         static void AssertClose(Vector3 expected, Vector3 actual)
         {
-            Assert.Less(Vector3.Distance(expected, actual), 1e-3f, $"Expected {expected:F4}, got {actual:F4}");
+            Assert.IsTrue(Vector3.Distance(expected, actual) < 1e-3f, $"Expected {expected:F4}, got {actual:F4}");
         }
 
         static float Highest(List<Vector3> path)
