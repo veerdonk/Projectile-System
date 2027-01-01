@@ -33,7 +33,9 @@ namespace Veerdonk.ProjectileSystem
     /// On an Arc that gravity curves, the shot turns toward the direction whose fall passes through the steering position
     /// at its present speed and gravity, not straight at that position, so a shot aimed to fall on its target still does.
     /// Of the two such directions it takes the one nearer to travel, so a lob stays a lob, and the flatter one when the
-    /// steeper arc would take longer than the lifetime left. A position out of reach at that speed is turned straight at.
+    /// steeper arc would take longer than the lifetime left. A position out of reach at that speed is turned straight at,
+    /// but for one that only the ticks' own error puts out of reach, which gets the direction of the longest reach.
+    /// A position whose fall is too small to solve for (almost no gravity, or under a millisecond away) is turned straight at too.
     /// </summary>
     [Serializable]
     [ModifierStage(RecipeStage.OnTick)]
