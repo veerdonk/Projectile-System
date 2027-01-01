@@ -133,6 +133,27 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
                 out _));
         }
 
+        [Test]
+        public void TrySolveNearest_GivesTheArcNearerToTravel_AndBothMeetTheTarget()
+        {
+            Vector3 delta = DummyTargetPosition - SpawnPosition;
+            Assert.IsTrue(BallisticAim.TrySolve(SpawnPosition, DummyTargetPosition, AimedSpeed, AimedGravity, out Vector3 flatter));
+            Assert.IsTrue(BallisticAim.TrySolveNearest(delta, AimedSpeed, AimedGravity, Vector3.forward, out Vector3 flat));
+            Assert.IsTrue(BallisticAim.TrySolveNearest(delta, AimedSpeed, AimedGravity, Vector3.up, out Vector3 steep));
+
+            Assert.AreEqual(flatter, flat);
+            Assert.Greater(steep.y, flat.y + 0.1f);
+            AssertPathMeetsTarget(steep, AimedSpeed, AimedGravity, DummyTargetPosition);
+        }
+
+        [Test]
+        public void TrySolveNearest_TooFarOrWithoutGravity_ReturnsFalse()
+        {
+            Vector3 delta = DummyTargetPosition - SpawnPosition;
+            Assert.IsFalse(BallisticAim.TrySolveNearest(delta * 10f, AimedSpeed, AimedGravity, Vector3.forward, out _));
+            Assert.IsFalse(BallisticAim.TrySolveNearest(delta, AimedSpeed, 0f, Vector3.forward, out _));
+        }
+
         static void AssertPathMeetsTarget(Vector3 direction, float speed, float gravity, Vector3 target)
         {
             Recipe recipe = SimulationTestHelper.CreateRecipe(

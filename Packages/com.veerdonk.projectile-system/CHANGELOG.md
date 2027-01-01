@@ -5,6 +5,17 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.32] - 2027-01-01
+
+### Changed
+
+- **Behavior change:** `Homing` on an Arc that gravity curves allows for the fall still to come (ADR-074, veerdonk/Projectile-System#134, game card veerdonk/UntitledTowerGame#1999). It turned the shot straight at its target, which took away the height the shot was launched with, so a shot that would have hit without `Homing` could land short with it. It now turns, at most at its turn rate as before, toward the direction whose fall passes through the steering position at the shot's present speed and gravity, and of the two such directions toward the one nearer to its travel, so a high lob stays a lob. A position out of reach at that speed is still turned straight at. Locks, acquisition, the turning circle rule (ADR-066), Straight, Hitscan, and Beam, an Arc without gravity, and an Arc without `Homing` are unchanged. No public API.
+
+### Tests
+
+- `HomingArcTests`: an aimed Arc that hits a standing target without `Homing` also hits it with it, flat and as a high lob, at every half meter it reaches, at 10 to 360 degrees per second and three tick lengths; a lob keeping its height; a low target aimed at on the ground; aims that are off; a target out of reach; the turning circle; the `Gravity` modifier; Straight, an Arc without gravity, and an Arc without `Homing` flying as before; Hitscan and Beam not reading the Recipe's gravity; and no allocation per tick.
+- `BallisticAimTests`: the arc nearer to travel, and none when out of reach or without gravity.
+
 ## [0.2.31] - 2026-12-30
 
 ### Fixed

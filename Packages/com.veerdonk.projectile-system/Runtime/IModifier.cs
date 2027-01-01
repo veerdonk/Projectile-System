@@ -83,6 +83,11 @@ namespace Veerdonk.ProjectileSystem
         /// </summary>
         public float Gravity { get; set; }
 
+        internal Delivery Delivery { get; private set; }
+
+        /// <summary>True when gravity curves this instance: an Arc with a <see cref="Gravity"/> above 0.</summary>
+        internal bool Falls => Delivery == Delivery.Arc && Gravity > 0f;
+
         /// <summary>Seconds until expire. Lifetime system writes this down each tick.</summary>
         public float RemainingLifetime { get; set; }
 
@@ -486,6 +491,7 @@ namespace Veerdonk.ProjectileSystem
             Velocity = state.Velocity;
             Speed = state.Speed;
             Gravity = state.Gravity;
+            Delivery = state.Delivery;
             RemainingLifetime = state.RemainingLifetime;
             RemainingPierce = state.RemainingPierce;
             PierceAtContact = state.RemainingPierce;
@@ -655,6 +661,7 @@ namespace Veerdonk.ProjectileSystem
         public Vector3 AimDirection;
         public float Speed;
         public float Gravity;
+        public Delivery Delivery;
         public float RemainingLifetime;
         public int RemainingPierce;
         public int RemainingBounce;

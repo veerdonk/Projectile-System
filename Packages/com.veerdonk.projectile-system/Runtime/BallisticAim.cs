@@ -58,6 +58,35 @@ namespace Veerdonk.ProjectileSystem
             return true;
         }
 
+        /// <summary>
+        /// Of the two launch directions whose fall passes through the point at <paramref name="delta"/> from the shot,
+        /// the one nearer to <paramref name="travel"/> (unit), so a shot on the steeper one keeps it.
+        /// </summary>
+        /// <returns><c>false</c> if the point is unreachable or the shot does not fall.</returns>
+        internal static bool TrySolveNearest(
+            Vector3 delta,
+            float speed,
+            float gravity,
+            Vector3 travel,
+            out Vector3 direction)
+        {
+            direction = default;
+            if (speed <= Epsilon || gravity <= 0f || delta.sqrMagnitude <= Epsilon)
+                return false;
+
+            if (!TrySolveTimes(delta, speed, gravity, out double flatTime, out double steepTime))
+                return false;
+
+            bool flat = TryLaunch(delta, speed, gravity, flatTime, out Vector3 flatDirection);
+            bool steep = TryLaunch(delta, speed, gravity, steepTime, out Vector3 steepDirection);
+            if (steep && (!flat || Vector3.Dot(steepDirection, travel) > Vector3.Dot(flatDirection, travel)))
+                direction = steepDirection;
+            else
+                direction = flatDirection;
+
+            return flat || steep;
+        }
+
         static bool TrySolveArcs(
             Vector3 delta,
             float speed,
@@ -65,6 +94,20 @@ namespace Veerdonk.ProjectileSystem
             out Vector3 direction)
         {
             direction = default;
+            return TrySolveTimes(delta, speed, gravity, out double flatTime, out _)
+                && TryLaunch(delta, speed, gravity, flatTime, out direction);
+        }
+
+        /// <summary>Flight times of the two arcs, the shorter (flatter) first. Equal when only one is usable.</summary>
+        static bool TrySolveTimes(
+            Vector3 delta,
+            float speed,
+            float gravity,
+            out double flatTime,
+            out double steepTime)
+        {
+            flatTime = 0.0;
+            steepTime = 0.0;
 
             double g = gravity;
             double vx = speed;
@@ -85,40 +128,36 @@ namespace Veerdonk.ProjectileSystem
 
             double sqrtDisc = System.Math.Sqrt(disc);
             double inv2A = 0.5 / a;
-            double u1 = (-b - sqrtDisc) * inv2A;
-            double u2 = (-b + sqrtDisc) * inv2A;
-
-            double t = 0.0;
-            int count = 0;
-            if (TryPositiveTime(u1, out double t1))
-            {
-                t = t1;
-                count = 1;
-            }
-
-            if (TryPositiveTime(u2, out double t2) && (count == 0 || t2 < t))
-            {
-                t = t2;
-                count = 1;
-            }
-
-            if (count == 0)
+            if (!TryPositiveTime((-b + sqrtDisc) * inv2A, out steepTime))
                 return false;
 
+            if (!TryPositiveTime((-b - sqrtDisc) * inv2A, out flatTime))
+                flatTime = steepTime;
+            return true;
+        }
+
+        static bool TryLaunch(
+            Vector3 delta,
+            float speed,
+            float gravity,
+            double time,
+            out Vector3 direction)
+        {
+            direction = default;
             Vector3 launch = new Vector3(
                 delta.x,
-                delta.y + 0.5f * gravity * (float)(t * t),
+                delta.y + 0.5f * gravity * (float)(time * time),
                 delta.z);
-            float denom = speed * (float)t;
+            float denom = speed * (float)time;
             if (denom <= Epsilon || launch.sqrMagnitude <= Epsilon)
                 return false;
 
-            direction = launch / denom;
-            float mag = direction.magnitude;
+            Vector3 scaled = launch / denom;
+            float mag = scaled.magnitude;
             if (mag <= Epsilon)
                 return false;
 
-            direction /= mag;
+            direction = scaled / mag;
             return true;
         }
 
