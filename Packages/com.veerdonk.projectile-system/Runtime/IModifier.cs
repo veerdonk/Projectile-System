@@ -36,8 +36,10 @@ namespace Veerdonk.ProjectileSystem
         }
 
         internal HitTargetCatalog HitTargets { get; set; }
-        /// <summary>From the hit point to the body's centre where a retargeted bounce leaves, else zero (ADR-073).</summary>
+        /// <summary>From the hit point to the body's centre where a bounce that turned to a target or came off the world leaves, else zero (ADR-073, ADR-075).</summary>
         internal Vector3 LeaveOffset { get; set; }
+        /// <summary>True when that bounce turned to a target.</summary>
+        internal bool Retargeted { get; set; }
 
         internal IHitQuery HitQuery { get; set; }
 

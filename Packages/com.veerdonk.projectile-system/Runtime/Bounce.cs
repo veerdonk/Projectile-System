@@ -7,8 +7,9 @@ namespace Veerdonk.ProjectileSystem
     /// <summary>
     /// <see cref="HitKind.World"/> and <see cref="HitKind.Target"/> hits consume remaining bounce and reflect
     /// velocity around <see cref="HitInfo.Normal"/>, or, with a <see cref="RetargetRadius"/>, turn it toward the
-    /// published hit target in range and in sight that this shot has not hit yet or hit the longest ago (ADR-070, ADR-073). The Hit event still fires, so dummy HP still drops
-    /// on Target. Despawn is cancelled while remaining is greater than 0.
+    /// published hit target in range and in sight that this shot has not hit yet or hit the longest ago (ADR-070, ADR-073).
+    /// Off a World hit the shot leaves with its body clear of the surface (ADR-075). The Hit event still fires, so dummy HP
+    /// still drops on Target. Despawn is cancelled while remaining is greater than 0.
     /// </summary>
     [Serializable]
     [ModifierStage(RecipeStage.OnHit)]
@@ -16,7 +17,7 @@ namespace Veerdonk.ProjectileSystem
     {
         // Less than the 1 and 2 cm within which a collider or a target just hit still counts as touched, so a slow shot does
         // not hit it again.
-        const float LeaveGap = 0.005f;
+        internal const float LeaveGap = 0.005f;
         // The ground pass lasts twice as far as the aim point: there the shot meets a target that ran straight away from it
         // at half its speed.
         const float PassReach = 2f;
@@ -100,8 +101,10 @@ namespace Veerdonk.ProjectileSystem
                 context.HitTargets,
                 context.HitQuery,
                 context.InstanceId,
-                out Vector3 offset);
+                out Vector3 offset,
+                out bool retargeted);
             context.LeaveOffset = offset;
+            context.Retargeted = retargeted;
         }
 
         internal Vector3 Leave(
@@ -111,18 +114,22 @@ namespace Veerdonk.ProjectileSystem
             HitTargetCatalog targets,
             IHitQuery sight,
             ProjectileId instanceId,
-            out Vector3 offset)
+            out Vector3 offset,
+            out bool retargeted)
         {
             float gap = bodyRadius + LeaveGap;
             Vector3 up = hit.ContactNormal != Vector3.zero ? hit.ContactNormal : hit.Normal;
             offset = up * gap;
-            if (PulseClock.IsUsableRadius(retargetRadius)
+            Vector3 direction = default;
+            retargeted = PulseClock.IsUsableRadius(retargetRadius)
                 && targets != null
                 && sight != null
-                && TryRetarget(hit, up, gap, retargetRadius, targets, sight, instanceId, out Vector3 direction))
+                && TryRetarget(hit, up, gap, retargetRadius, targets, sight, instanceId, out direction);
+            if (retargeted)
                 return direction * velocity.magnitude;
 
-            offset = default;
+            if (hit.Kind != HitKind.World)
+                offset = default;
             sight?.EndGroundPass(instanceId, keepIgnore: true);
             return Vector3.Reflect(velocity, hit.Normal);
         }

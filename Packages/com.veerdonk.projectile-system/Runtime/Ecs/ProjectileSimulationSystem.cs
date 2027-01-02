@@ -749,6 +749,7 @@ namespace Veerdonk.ProjectileSystem
             bool pierced = false;
             bool bounced = false;
             Vector3 leaveOffset = default;
+            bool retargeted = false;
             IModifier[] onHit = recipe.OnHit;
             RememberHit(hit);
             if (onHit != null)
@@ -773,7 +774,8 @@ namespace Veerdonk.ProjectileSystem
                                 Bridge.ModifierContext?.HitTargets,
                                 Bridge.HitQuery,
                                 new ProjectileId(projectile.Id),
-                                out leaveOffset);
+                                out leaveOffset,
+                                out retargeted);
                             em.SetComponentData(entity, new ProjectileVelocity
                             {
                                 Value = new float3(leave.x, leave.y, leave.z)
@@ -796,7 +798,7 @@ namespace Veerdonk.ProjectileSystem
             if (pierced && !bounced && ResolveInnerContacts(entity, ref last, reachInside, redraw: true) != InnerPass.Through)
                 return false;
 
-            ContinueAfterHit(entity, hit, leaveOffset);
+            ContinueAfterHit(entity, hit, leaveOffset, retargeted);
             return true;
         }
 
@@ -942,6 +944,7 @@ namespace Veerdonk.ProjectileSystem
                 RememberHit(hit);
                 RunStage(recipe.OnHit, RecipeStage.OnHit, entity, hasHit: true, hit, dt: 0f);
                 Vector3 leaveOffset = Bridge.ModifierContext.LeaveOffset;
+                bool retargeted = Bridge.ModifierContext.Retargeted;
                 Projectile afterHit = em.GetComponentData<Projectile>(entity);
                 Homing.ReleaseLockOnTargetHit(ref afterHit, hit);
                 em.SetComponentData(entity, afterHit);
@@ -968,7 +971,7 @@ namespace Veerdonk.ProjectileSystem
                         return false;
                     if (pass == InnerPass.Through)
                     {
-                        ContinueAfterHit(entity, hit, leaveOffset);
+                        ContinueAfterHit(entity, hit, leaveOffset, retargeted);
                         return true;
                     }
                 }
@@ -1182,7 +1185,7 @@ namespace Veerdonk.ProjectileSystem
             });
         }
 
-        void ContinueAfterHit(Entity entity, in HitInfo hit, Vector3 leaveOffset)
+        void ContinueAfterHit(Entity entity, in HitInfo hit, Vector3 leaveOffset, bool retargeted)
         {
             EntityManager em = EntityManager;
             Projectile projectile = em.GetComponentData<Projectile>(entity);
@@ -1190,8 +1193,11 @@ namespace Veerdonk.ProjectileSystem
             Vector3 vel = ToVector3(velocity.Value);
             Vector3 travel = vel.sqrMagnitude > 1e-12f ? vel.normalized : hit.Normal;
             float clearance = projectile.Radius + (projectile.Delivery == Delivery.Beam ? 0.08f : 0.01f);
-            bool turned = leaveOffset != Vector3.zero;
-            Vector3 position = hit.Point + (turned ? leaveOffset : travel * clearance);
+            // A Size after the Bounce may have grown the body since.
+            float leave = projectile.Radius + Bounce.LeaveGap;
+            if (leaveOffset != Vector3.zero && leaveOffset.sqrMagnitude < leave * leave)
+                leaveOffset = leaveOffset.normalized * leave;
+            Vector3 position = hit.Point + (leaveOffset != Vector3.zero ? leaveOffset : travel * clearance);
             Vector3 before = ToVector3(em.GetComponentData<ProjectilePosition>(entity).Value);
             if (TryFindShieldEntry(before, position, out _, out ShieldBlockInfo block))
             {
@@ -1210,7 +1216,8 @@ namespace Veerdonk.ProjectileSystem
             float3 p = new float3(position.x, position.y, position.z);
             em.SetComponentData(entity, new ProjectilePosition { Value = p });
             em.SetComponentData(entity, new ProjectileCandidate { Value = p });
-            if (turned || projectile.Delivery == Delivery.Beam)
+            // Not for a reflected shot: it still touches the collider it left, and it may meet a target it pierced again.
+            if (retargeted || projectile.Delivery == Delivery.Beam)
                 Bridge.HitQuery?.HoldIgnore(new ProjectileId(projectile.Id));
             if (projectile.Delivery == Delivery.Beam)
                 return;
@@ -1510,6 +1517,7 @@ namespace Veerdonk.ProjectileSystem
             Bridge.ModifierContext.PiercedKeepingCharge = false;
             Bridge.ModifierContext.BouncedKeepingCharge = false;
             Bridge.ModifierContext.LeaveOffset = default;
+            Bridge.ModifierContext.Retargeted = false;
             Bridge.ModifierContext.ClearRequestedStatus();
             Bridge.ModifierContext.ClearAreaRequests();
             Bridge.ModifierContext.ClearGroundFieldRequests();

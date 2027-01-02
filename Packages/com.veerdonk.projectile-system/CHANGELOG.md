@@ -5,6 +5,16 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.33] - 2027-01-01
+
+### Fixed
+
+- A `Bounce` off the world that turns to no target, or has no `RetargetRadius`, left with its body partly in the surface when the shot came in at a shallow angle. A second collider just under or beside the one it hit, such as a ground plane under floor tiles or the next tile, then stopped it on its next step, until its bounces were gone (ADR-075, veerdonk/Projectile-System#136, game card veerdonk/UntitledTowerGame#2005). It now leaves from where its body met the surface, a radius and 5 mm off the point it touched, as a bounce that turns to a target does since 0.2.30. Before, it left from a radius and 1 cm (a Beam 8 cm) along its new direction. The same holds for Straight, Arc, Hitscan, and Beam, and for the `AimBeam` redraw. A reflected or turned shot that a `Size` after the `Bounce` grew leaves clear with its new radius. Direction, speed, and the one bounce spent are unchanged, and so are a bounce off a target, a bounce that turns to a target (but for a shot that `Size` grew), and a real second surface such as the wall in a corner, which still spends a bounce. A drawn Beam now steps off the world by about its own radius where it reflects. No public API.
+
+### Tests
+
+- `BounceTests`: a shot 15, 30, and 50 degrees down onto a box or a concave mesh over a ground plane, and onto two level tiles, spending one bounce and still flying 5 m on; its next hit on a wall 8 m on, for every `Delivery`; a level shot that touches the floor; no bounce ending at the floor; a wall 0.6 m on with one and with two bounces; the `AimBeam` redraw; the start off a World and off a Target hit on a floor, a wall, and a ceiling; `Size` before and after `Bounce`; and a reflected shot hitting the target it pierced again.
+
 ## [0.2.32] - 2027-01-01
 
 ### Changed
