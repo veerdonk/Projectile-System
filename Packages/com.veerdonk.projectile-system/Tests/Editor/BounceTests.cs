@@ -421,10 +421,19 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             }
         }
 
+        static readonly Vector3[] Normals = { Vector3.up, Vector3.back, Vector3.down };
+
+        // Along x, 15 degrees into a surface with that normal.
+        static Vector3 Into(Vector3 normal)
+        {
+            return Vector3.right * Mathf.Cos(15f * Mathf.Deg2Rad) - normal * Mathf.Sin(15f * Mathf.Deg2Rad);
+        }
+
         [Test]
         public void AReflectedShot_LeavesTheWorldAlongItsNormal_AndATargetAlongItsTravel(
             [Values(HitKind.World, HitKind.Target)] HitKind kind,
-            [Values(0f, 10f)] float retargetRadius)
+            [Values(0f, 10f)] float retargetRadius,
+            [ValueSource(nameof(Normals))] Vector3 normal)
         {
             Recipe recipe = SimulationTestHelper.CreateRecipe(
                 "bounce-start",
@@ -434,18 +443,74 @@ namespace Veerdonk.ProjectileSystem.Editor.Tests
             (ProjectileWorld world, ScriptedHitQuery hits) = SimulationTestHelper.CreateWorld(recipe);
             using (world)
             {
-                ProjectileId id = world.Spawn(new SpawnRequest { Recipe = recipe, Position = Vector3.up, Direction = Down(15f) });
+                ProjectileId id = world.Spawn(new SpawnRequest { Recipe = recipe, Position = normal, Direction = Into(normal) });
                 var point = new Vector3(1f, 0f, 0f);
-                hits.Queue(kind, point, Vector3.up, kind == HitKind.Target ? new TargetId(1) : default);
+                hits.Queue(kind, point, normal, kind == HitKind.Target ? new TargetId(1) : default);
                 world.Tick(Dt);
 
-                Vector3 reflected = Down(-15f);
+                Vector3 reflected = Into(-normal);
                 Vector3 start = kind == HitKind.World
-                    ? point + Vector3.up * (BodyRadius + 0.005f)
+                    ? point + normal * (BodyRadius + 0.005f)
                     : SimulationTestHelper.OffSurface(point, reflected, BodyRadius);
                 Assert.IsTrue(world.TryGetState(id, out Vector3 position, out Vector3 velocity, out _));
                 AssertVector(start, position, 1e-4f);
                 AssertVector(reflected * ShotSpeed, velocity, 1e-3f);
+            }
+        }
+
+        // The start is clear of the surface for the body the shot leaves with; one that shrank after the Bounce keeps the larger one.
+        [TestCase(false, 2f, 0.505f)]
+        [TestCase(true, 2f, 0.505f)]
+        [TestCase(false, 0.5f, 0.255f)]
+        [TestCase(true, 0.5f, 0.13f)]
+        public void ABounceOffTheWorld_StartsClearWithTheSizeTheShotLeavesWith(bool sizeFirst, float scale, float height)
+        {
+            foreach (bool turned in new[] { false, true })
+            {
+                var bounce = new Bounce(1, 10f);
+                var size = new Size(scale);
+                Recipe recipe = SimulationTestHelper.CreateRecipe(
+                    "bounce-size",
+                    speed: ShotSpeed,
+                    radius: BodyRadius,
+                    onHit: sizeFirst ? new IModifier[] { size, bounce } : new IModifier[] { bounce, size });
+                (ProjectileWorld world, ScriptedHitQuery hits) = SimulationTestHelper.CreateWorld(recipe);
+                using (world)
+                {
+                    if (turned)
+                        world.SetHitTarget(new TargetId(1), new Vector3(1f, 2f, 5f), 0.5f);
+                    ProjectileId id = world.Spawn(new SpawnRequest { Recipe = recipe, Position = Vector3.up, Direction = Down(60f) });
+                    hits.Queue(HitKind.World, Vector3.right, Vector3.up);
+                    world.Tick(Dt);
+
+                    Assert.IsTrue(world.TryGetState(id, out Vector3 position, out Vector3 velocity, out _));
+                    AssertVector(Vector3.right + Vector3.up * height, position, 1e-4f);
+                    Assert.AreEqual(turned, velocity.z > 1f);
+                }
+            }
+        }
+
+        [Test]
+        public void PhysX_AShotThatGrowsAsItBounces_FliesOn()
+        {
+            using (var scene = new PhysicsTestScene())
+            {
+                Floor(scene, FloorKind.BoxOverPlane);
+                PhysicsTestScene.Settle();
+                ProjectileWorld world = scene.World();
+                int hits = 0;
+                world.Hit += _ => hits++;
+
+                ProjectileId id = ShootTheFloor(world, FloorShot(Delivery.Straight, new Bounce(1), new Size(2f)), 15f);
+                Vector3 position = default;
+                for (int i = 0; i < 120 && position.x < 5f; i++)
+                {
+                    world.Tick(Dt);
+                    Assert.IsTrue(world.TryGetState(id, out position, out _, out _), $"ended after {hits} hits");
+                }
+
+                Assert.AreEqual(1, hits);
+                Assert.AreEqual(FloorY + 0.505f + Mathf.Tan(15f * Mathf.Deg2Rad) * position.x, position.y, 0.01f);
             }
         }
 
